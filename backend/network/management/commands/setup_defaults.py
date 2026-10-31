@@ -1,0 +1,91 @@
+"""Load reference data needed in every environment (safe to run repeatedly):
+regions & 47 counties, inspection checklists, the rate card and project settings."""
+from decimal import Decimal
+
+from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from billing.models import ProjectSettings, RateItem
+from network.models import County, Region
+from quality.models import ChecklistItem, ChecklistTemplate
+
+REGIONS = {
+    "Nairobi": ["Nairobi"],
+    "Central": ["Kiambu", "Kirinyaga", "Murang'a", "Nyandarua", "Nyeri"],
+    "Coast": ["Kilifi", "Kwale", "Lamu", "Mombasa", "Taita Taveta", "Tana River"],
+    "Eastern": ["Embu", "Isiolo", "Kitui", "Machakos", "Makueni", "Marsabit", "Meru", "Tharaka-Nithi"],
+    "North Eastern": ["Garissa", "Mandera", "Wajir"],
+    "Nyanza": ["Homa Bay", "Kisii", "Kisumu", "Migori", "Nyamira", "Siaya"],
+    "Rift Valley": ["Baringo", "Bomet", "Elgeyo-Marakwet", "Kajiado", "Kericho", "Laikipia", "Nakuru", "Nandi",
+                    "Narok", "Samburu", "Trans Nzoia", "Turkana", "Uasin Gishu", "West Pokot"],
+    "Western": ["Bungoma", "Busia", "Kakamega", "Vihiga"],
+}
+
+PRE_COMMISSIONING = [
+    ("Civil works", "Route built as per approved design and wayleave"),
+    ("Civil works", "Trench depth at least 1.2 m (0.9 m in rock) verified at sample points"),
+    ("Civil works", "HDPE duct laid with warning tape 300 mm above the duct"),
+    ("Civil works", "Manholes / handholes at specified spacing and properly covered"),
+    ("Civil works", "Aerial sections: pole spacing, sag and road-crossing clearance within spec"),
+    ("Civil works", "Route markers installed at agreed intervals"),
+    ("Civil works", "Reinstatement of road reserve and surfaces complete"),
+    ("Cable & splicing", "Cable labelled at every manhole, pole and termination point"),
+    ("Cable & splicing", "Splice closures sealed, mounted and slack coiled (at least 20 m)"),
+    ("Cable & splicing", "ODF terminations complete and port-labelled"),
+    ("Optical testing", "Average splice loss at most 0.1 dB"),
+    ("Optical testing", "OTDR traces submitted for all cores (1310 / 1550 nm)"),
+    ("Optical testing", "End-to-end link loss within the optical budget"),
+    ("Documentation", "As-built drawings and GPS coordinates submitted"),
+]
+
+COMMISSIONING = [
+    ("Hub site", "OLT installed, powered, earthed and rack-labelled"),
+    ("Hub site", "OLT uplink to aggregation / core network is up"),
+    ("Hub site", "OLT configured with approved VLAN and service profiles"),
+    ("Hub site", "UPS / power backup tested"),
+    ("Institutions", "ONU installed at every institution on the hub"),
+    ("Institutions", "ONU receive power within -8 to -27 dBm"),
+    ("Institutions", "WAC configured and all access points online"),
+    ("Institutions", "Wi-Fi coverage test passed in agreed areas"),
+    ("Service", "Throughput test meets the SLA at sample institutions"),
+    ("Service", "Devices visible and alarming in the NMS"),
+    ("Handover", "Institution acceptance forms signed"),
+    ("Handover", "Handover pack (configurations, passwords, warranties) received"),
+    ("Handover", "User training conducted at institutions"),
+]
+
+# Placeholder supply & install rates (KES, excl. VAT) — replace with the contract BoQ.
+RATES = [
+    ("CORE_96", "Supply & install 96-core fibre", "km", "420000"),
+    ("CORE_48", "Supply & install 48-core fibre", "km", "360000"),
+    ("CORE_24", "Supply & install 24-core fibre", "km", "310000"),
+    ("CORE_12", "Supply & install 12-core fibre", "km", "270000"),
+    ("CORE_2", "Supply & install 2-core drop cable", "km", "85000"),
+    ("EQ_OLT", "Supply, install & configure OLT", "pcs", "1850000"),
+    ("EQ_WAC", "Supply, install & configure WAC", "pcs", "560000"),
+    ("EQ_ONU", "Supply, install & configure ONU", "pcs", "14500"),
+    ("EQ_AP", "Supply, install & configure access point", "pcs", "38000"),
+]
+
+
+class Command(BaseCommand):
+    help = "Create regions/counties, checklists, rate card and project settings if missing."
+
+    @transaction.atomic
+    def handle(self, *args, **opts):
+        for region, counties in REGIONS.items():
+            r, _ = Region.objects.get_or_create(name=region)
+            for c in counties:
+                County.objects.get_or_create(name=c, defaults={"region": r})
+        for kind, name, items in (("pre_commissioning", "Pre-commissioning checklist", PRE_COMMISSIONING),
+                                  ("commissioning", "Commissioning checklist", COMMISSIONING)):
+            if not ChecklistTemplate.objects.filter(kind=kind).exists():
+                t = ChecklistTemplate.objects.create(kind=kind, name=name, version=1, active=True)
+                ChecklistItem.objects.bulk_create(
+                    [ChecklistItem(template=t, order=i + 1, section=s, text=x) for i, (s, x) in enumerate(items)])
+        for code, desc, unit, rate in RATES:
+            RateItem.objects.get_or_create(code=code, defaults={"description": desc, "unit": unit, "rate": Decimal(rate)})
+        ProjectSettings.load()
+        self.stdout.write(self.style.SUCCESS(
+            f"Defaults ready: {County.objects.count()} counties, {ChecklistTemplate.objects.count()} checklists, "
+            f"{RateItem.objects.count()} rate items."))

@@ -1,0 +1,132 @@
+# Fibre Build Tracker
+
+This system manages the ICTA National Fibre Programme build: about 10,000 km of fibre to more than 5,447 institutions. It tracks:
+
+- the daily build by core count (96, 48, 24, 12 and 2-core drop),
+- materials issued and used,
+- manpower (casuals and subcontractor staff),
+- equipment (OLT, ONU, WAC, access points, UPS),
+- pre-commissioning and commissioning inspections run from checklists,
+- invoices to ICTA for completed hubs.
+
+**Stack:** Django 5.2 + Django REST Framework + PostgreSQL (one monolith) · React 18 (JavaScript) + Vite + Apache ECharts.
+
+```
+fibre-tracker/
+├── backend/            Django project
+│   ├── config/         settings, URLs
+│   ├── accounts/       users, roles, permission rules
+│   ├── network/        regions, counties, subcontractors, hubs (+ design km per core), institutions,
+│   │                   hub progress & stage logic (services.py), setup/demo commands
+│   ├── fieldwork/      daily build logs (+ materials used), material master, stock issues, equipment
+│   ├── quality/        checklist templates, inspections (append-only)
+│   ├── billing/        rate card, project settings, invoices + workflow (services.py)
+│   ├── integrations/   CSV importers, SAP connector stub, sync_sap command
+│   ├── dashboard/      aggregate endpoints for the dashboards
+│   └── tests/          tests for the rules money and sign-off depend on
+├── frontend/           React web app
+└── docker-compose.yml  PostgreSQL + API + web (production-like)
+```
+
+## Running it locally
+
+You need Python 3.11+ and Node 20+.
+
+**Backend** (terminal 1):
+```bash
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python manage.py makemigrations accounts network fieldwork quality billing integrations   # first time only, then commit them
+python manage.py migrate
+python manage.py seed_demo          # fictional demo data + demo logins
+python manage.py runserver          # http://localhost:8000/api/  and  /admin/
+pytest                              # run the tests
+```
+
+**Frontend** (terminal 2):
+```bash
+cd frontend
+npm install
+npm run dev                         # http://localhost:5173  (proxies /api to :8000)
+```
+
+**Demo logins** (password `demo1234`): `pm`, `finance`, `inspector`, `icta`, `supervisor1`–`supervisor3`, `sub1`–`sub5`.
+For a clean system, skip `seed_demo`. Instead run `python manage.py setup_defaults` and `python manage.py createsuperuser`.
+
+**Production-like (Docker):** `docker compose up --build` and open http://localhost:8080. Commit the migrations first.
+
+## Roles
+
+| Role | Sees | Can do |
+|---|---|---|
+| Project manager | Everything, including internal costs | All admin; approve logs; record ICTA approval |
+| Site supervisor | Hubs assigned to them | Record logs, approve/reject logs, add institutions, update equipment |
+| Subcontractor | Their own hubs only, no costs | Record daily logs, update equipment |
+| Inspector (QA) | All hubs | Run pre-commissioning / commissioning checklists |
+| Finance | Everything, including costs | Import SAP CSVs, edit rate card, generate/submit invoices, mark paid |
+| ICTA (client) | Progress, inspections, submitted invoices — **never internal costs** | Approve or reject invoices |
+
+## Business rules (enforced by the API)
+
+- **Progress** counts only *cable installation* and *aerial stringing* km, capped per core at the design km. Rejected logs never count.
+- **Hub stage** is always derived, never typed in: Not started → In progress → Built (100%) → Pre-commissioned → Commissioned → Invoiced → Paid.
+- **Inspections:**
+  - Pre-commissioning needs a fully built hub. Commissioning needs a passed pre-commissioning.
+  - Every checklist item must be answered, and a Fail needs a remark.
+  - Records cannot be edited. A failed hub is re-inspected with a new record.
+  - When commissioning passes, institutions with an installed ONU are marked connected.
+- **Invoices:**
+  - Only commissioned hubs can be invoiced, one active invoice per hub.
+  - Generation is refused while any build log on the hub is awaiting approval.
+  - Quantities are approved km per core × rate card, plus installed OLT/WAC/ONU/AP × rate. Then less retention, plus VAT.
+  - Workflow: Draft → Submitted → Approved (ICTA) → Paid, or Rejected (the hub can then be re-invoiced).
+- **Daily logs:**
+  - A log can't be in the future, and more than 50 km in a day is rejected.
+  - Users can only log against hubs they're assigned to.
+  - A log can be edited only while it's awaiting approval, and only by its author (the PM can always edit).
+- **Audit history** is kept for logs, equipment and invoices (django-simple-history, visible in the admin).
+
+## Materials, SAP and CSV
+
+SAP owns the material master, unit costs and goods issues. Until the live connection is ready, export these from SAP as CSV and upload them on **Data imports**. Always run "Check only" first.
+
+| Import | Columns |
+|---|---|
+| Material master & costs | `sap_material_number, name, unit, category, core, unit_cost, currency` |
+| Stock issues (goods issues) | `date, reference, sap_material_number, quantity, subcontractor, hub_code, notes` |
+| Hubs & design km | `code, name, county, subcontractor, latitude, longitude, planned_96, planned_48, planned_24, planned_12, planned_2` |
+| Institutions | `hub_code, name, category, latitude, longitude, contact_person, phone` |
+
+Re-importing is safe:
+- Materials are matched on SAP number.
+- Stock issues are matched on reference + material.
+- Hubs are matched on code, and institutions on hub + name.
+
+Log entries store a snapshot of the unit cost at the time they were recorded, so later price changes don't rewrite history.
+
+**Going live with SAP:**
+1. Set `SAP_BASE_URL`, `SAP_USER`, `SAP_PASSWORD` and `SAP_CLIENT`.
+2. Complete the field mapping in `integrations/sap.py`.
+3. Schedule `python manage.py sync_sap`.
+
+The SAP sync feeds the same importers as the CSV uploads, so the same validation applies.
+
+## Main API endpoints (all under `/api/`)
+
+- `auth/token/`, `auth/refresh/`, `auth/me/`
+- `hubs/` (filters `region`, `status`, `subcontractor`, `search`), `hubs/options_list/`, `institutions/`
+- `logs/` (+ `approve`, `reject`, `bulk_approve`, `export` CSV), `materials/` (+ `ledger`), `stock-issues/`
+- `equipment/` (+ `summary`)
+- `checklists/`, `inspections/` (+ `queue`)
+- `invoices/` (+ `ready`, `preview`, `generate`, `submit`, `approve`, `reject`, `mark_paid`), `rate-items/`, `settings/`
+- `imports/` (+ `kinds`, `template`, `upload`)
+- `dashboard/summary|daily|progress|pipeline|manpower|costs/`
+
+## Next phases
+
+1. **Field app** (React Native / Expo): offline daily logs with GPS and photos, and offline checklists, syncing to these same endpoints.
+2. **Maps:** add PostGIS, then route lines and institution points on a map view.
+3. Server-side PDF invoices and inspection certificates, with signatures.
+4. Live SAP sync, plus optional posting of consumption back to SAP against WBS elements.
+5. Notifications by SMS or email: logs awaiting approval, hubs ready for inspection, invoices approved.
