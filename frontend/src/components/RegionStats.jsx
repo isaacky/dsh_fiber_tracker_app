@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api.js';
 import Chart from './Chart.jsx';
 import { axisStyle, base, theme } from './chartTheme.js';
-import { fmt, Loading, moneyShort, Pager, useClientPage } from './ui.jsx';
+import { ErrorBox, fmt, Loading, moneyShort, Pager, useClientPage } from './ui.jsx';
 
 export default function RegionStats({ kind, setKind, filters }) {
   const navigate = useNavigate();
@@ -63,7 +63,7 @@ export default function RegionStats({ kind, setKind, filters }) {
           <button className={kind === 'kplc' ? 'on' : ''} onClick={() => setKind('kplc')}>KPLC regions</button>
         </div>
       </div>
-      {!stats.data ? <Loading /> : (
+      {stats.error ? <ErrorBox error={stats.error} /> : !stats.data ? <Loading /> : (
         <>
           {option && <Chart option={option} onEvents={events} height={Math.max(220, rows.length * 34 + 60)} ariaLabel="Built km against target per region" />}
           <div className="tablewrap" style={{ marginTop: 10 }}>

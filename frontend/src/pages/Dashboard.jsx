@@ -210,7 +210,7 @@ export default function Dashboard() {
               <span className="spacer" />
               {hubMap.data && <span className="muted small">{hubMap.data.hubs.length} hubs mapped{hubMap.data.unmapped ? ` · ${hubMap.data.unmapped} without coordinates` : ''}</span>}
             </div>
-            <HubMap hubs={hubMap.data?.hubs} onOpen={(id) => navigate(`/hubs/${id}`)} />
+            {hubMap.error ? <ErrorBox error={hubMap.error} /> : <HubMap hubs={hubMap.data?.hubs} onOpen={(id) => navigate(`/hubs/${id}`)} height={580} />}
           </div>
           <div style={{ marginTop: 14 }}>
             <RegionStats kind={regionKind} setKind={setRegionKind} filters={filters} />

@@ -268,13 +268,13 @@ class RegionStatsView(APIView):
                     .exclude(status=LogStatus.REJECTED).values(f"hub__{field}").annotate(k=Sum("km"))
                     .values_list(f"hub__{field}", "k"))
         inst = {r[f"hub__{field}"]: r for r in Institution.objects.filter(hub_id__in=ids).values(f"hub__{field}")
-                .annotate(total=Count("id"), connected=Count("id", filter=Q(connected=True)))}
+                .annotate(n_total=Count("id"), n_connected=Count("id", filter=Q(connected=True)))}
         show_money = role_of(request.user) in (Role.PM, Role.FINANCE, Role.ICTA)
         invoiced = {}
         if show_money:
             invs = Invoice.objects.filter(hub_id__in=ids).exclude(status__in=[InvoiceStatus.REJECTED, InvoiceStatus.DRAFT])
             invoiced = {r[f"hub__{field}"]: r for r in invs.values(f"hub__{field}").annotate(
-                total=Sum("total"), paid=Sum("total", filter=Q(status=InvoiceStatus.PAID)))}
+                inv_total=Sum("total"), inv_paid=Sum("total", filter=Q(status=InvoiceStatus.PAID)))}
 
         regions = {r.id: r for r in Region.objects.filter(kind=kind)}
         rows = {rid: {"id": rid, "name": r.name, "target_km_set": r.target_km is not None,
@@ -297,7 +297,7 @@ class RegionStatsView(APIView):
             reg = regions.get(rid)
             i = inst.get(rid, {})
             target_km = float(reg.target_km) if reg and reg.target_km is not None else a["planned_km"]
-            target_inst = reg.target_institutions if reg and reg.target_institutions is not None else i.get("total", 0)
+            target_inst = reg.target_institutions if reg and reg.target_institutions is not None else i.get("n_total", 0)
             row = {
                 **(rows.get(rid) or {"id": None, "name": "No region assigned", "target_km_set": False,
                                      "target_institutions_set": False}),
@@ -305,15 +305,15 @@ class RegionStatsView(APIView):
                 "target_km": round(target_km, 2),
                 "pct_of_target": round(a["built_km"] / target_km * 100, 1) if target_km else 0,
                 "km_last_7_days": float(week.get(rid) or 0),
-                "institutions_total": i.get("total", 0), "institutions_connected": i.get("connected", 0),
+                "institutions_total": i.get("n_total", 0), "institutions_connected": i.get("n_connected", 0),
                 "target_institutions": target_inst,
-                "pct_institutions": round(i.get("connected", 0) / target_inst * 100, 1) if target_inst else 0,
+                "pct_institutions": round(i.get("n_connected", 0) / target_inst * 100, 1) if target_inst else 0,
                 "hubs_commissioned": a["commissioned"], "hubs_awaiting_inspection": a["awaiting_inspection"],
                 "status_counts": {k: a[k] for k in HubStatus.ORDER},
             }
             if show_money:
                 v = invoiced.get(rid, {})
-                row["invoiced"] = float(v.get("total") or 0)
-                row["paid"] = float(v.get("paid") or 0)
+                row["invoiced"] = float(v.get("inv_total") or 0)
+                row["paid"] = float(v.get("inv_paid") or 0)
             out.append(row)
         return Response(out)
