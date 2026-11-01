@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, useApi, usePaged } from '../api.js';
+import { api, download, useApi, usePaged } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
 import { ask, confirmDialog, Empty, ErrorBox, fmt, Kpi, Loading, Modal, money, moneyShort, notifyError, PageHead, Pager, Pill, Select, toast, useClientPage } from '../components/ui.jsx';
 
@@ -28,7 +28,7 @@ export function InvoiceView({ id, onClose, onChanged }) {
       {v.status === 'draft' && hasRole(user, 'pm', 'finance') && <button className="btn pri" onClick={submit}>Submit to ICTA</button>}
       {v.status === 'submitted' && hasRole(user, 'icta', 'pm') && <><button className="btn danger" onClick={reject}>Reject</button><button className="btn pri" onClick={approve}>Approve</button></>}
       {v.status === 'approved' && hasRole(user, 'pm', 'finance') && <button className="btn pri" onClick={pay}>Mark paid</button>}
-      <button className="btn" onClick={() => window.print()}>Print / save PDF</button>
+      <button className="btn" onClick={() => download(`/invoices/${id}/pdf/`, null, `${v.number}.pdf`).catch(notifyError)}>Download PDF</button>
       <button className="btn" onClick={onClose}>Close</button>
     </>
   );
@@ -134,7 +134,8 @@ export default function Invoices() {
                 <td className="mono small">{i.number}</td><td className="num small">{i.date}</td>
                 <td><Link to={`/hubs/${i.hub}`}>{i.hub_name}</Link></td>
                 <td className="r num">{money(i.total)}</td><td><Pill status={i.status}>{i.status_label}</Pill></td>
-                <td><button className="btn sm" onClick={() => setOpen(i.id)}>Open</button></td>
+                <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => setOpen(i.id)}>Open</button>{' '}
+                  <button className="btn sm" title="Download PDF" onClick={() => download(`/invoices/${i.id}/pdf/`, null, `${i.number}.pdf`).catch(notifyError)}>PDF</button></td>
               </tr>
             ))}</tbody>
           </table>

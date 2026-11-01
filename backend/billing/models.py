@@ -18,6 +18,18 @@ class ProjectSettings(models.Model):
     contractor_name = models.CharField(max_length=150, default="Main Contractor Ltd")
     contractor_address = models.TextField(blank=True)
     contractor_kra_pin = models.CharField(max_length=20, blank=True)
+    contractor_phone = models.CharField(max_length=40, blank=True)
+    contractor_email = models.EmailField(blank=True)
+    logo = models.FileField(upload_to="branding/", blank=True, help_text="PNG or JPEG, printed on invoices and certificates")
+    client_address = models.TextField(blank=True, default="Telposta Towers, Kenyatta Avenue\nP.O. Box 27150-00100, Nairobi")
+    client_kra_pin = models.CharField(max_length=20, blank=True)
+    programme_name = models.CharField(max_length=200, default="National Optic Fibre Backbone — last-mile connectivity")
+    payment_terms_days = models.PositiveSmallIntegerField(default=30, help_text="0 = no due date on invoices")
+    bank_name = models.CharField(max_length=100, blank=True)
+    bank_branch = models.CharField(max_length=100, blank=True)
+    bank_account_name = models.CharField(max_length=150, blank=True)
+    bank_account_number = models.CharField(max_length=40, blank=True)
+    bank_swift = models.CharField("SWIFT / bank code", max_length=20, blank=True)
 
     class Meta:
         verbose_name_plural = "project settings"

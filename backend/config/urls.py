@@ -7,7 +7,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from attachments.views import AttachmentViewSet
 from accounts.views import ChangePasswordView, ForgotPasswordView, MeView, ResetPasswordView, UserViewSet
-from billing.views import InvoiceViewSet, ProjectSettingsView, RateItemViewSet
+from billing.views import InvoiceViewSet, ProjectLogoView, ProjectSettingsView, RateItemViewSet
 from dashboard import views as dash
 from fieldwork.views import DailyLogViewSet, EquipmentViewSet, MaterialViewSet, StockIssueViewSet
 from integrations.views import ImportViewSet
@@ -62,6 +62,7 @@ api = [
     path("auth/password/reset/", ResetPasswordView.as_view(), name="password-reset"),
     path("auth/password/change/", ChangePasswordView.as_view(), name="password-change"),
     path("settings/", ProjectSettingsView.as_view(), name="project-settings"),
+    path("settings/logo/", ProjectLogoView.as_view(), name="project-logo"),
     path("dashboard/summary/", dash.SummaryView.as_view()),
     path("dashboard/daily/", dash.DailyView.as_view()),
     path("dashboard/progress/", dash.ProgressView.as_view()),

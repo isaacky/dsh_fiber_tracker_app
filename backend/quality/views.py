@@ -32,6 +32,18 @@ class InspectionViewSet(IdempotentCreateMixin, mixins.CreateModelMixin, viewsets
     def get_queryset(self):
         return filter_by_hub_scope(self.request.user, super().get_queryset())
 
+    @action(detail=True)
+    def certificate(self, request, pk=None):
+        """Certificate (passed) or inspection report (failed) as a PDF, with signatures and photos."""
+        from billing.views import pdf_response
+        from documents.builders import certificate_number, inspection_data
+        from documents.certificate_pdf import render_certificate
+
+        ins = self.get_object()
+        photos = request.query_params.get("photos", "1") not in ("0", "false", "no")
+        return pdf_response(render_certificate(inspection_data(ins, include_photos=photos)),
+                            f"{certificate_number(ins)}.pdf")
+
     @action(detail=False)
     def queue(self, request):
         """Hubs waiting for their next inspection."""

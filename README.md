@@ -121,6 +121,25 @@ Each hub has a **Routes & as-built** tab:
 
 Lines are stored as GeoJSON coordinates in the database. Moving to PostGIS later won't change the screens or the API.
 
+## PDF invoices and inspection certificates
+
+PDFs are generated on the server (reportlab), so every copy looks the same.
+
+- **Invoice PDF** (Invoices → Open → *Download PDF*, or *PDF* in the list):
+  - letterhead with logo,
+  - bill-to block, line items, retention, VAT and the total in words,
+  - basis of claim citing the commissioning certificate,
+  - bank details and a signature block,
+  - annexes: km per core (design / approved / claimed), equipment serial numbers, institutions served.
+  - Drafts and rejected invoices carry a watermark. ICTA can download submitted invoices only.
+- **Certificate PDF** (any inspection → *PDF*):
+  - A passed inspection gives a **pre-commissioning certificate** (`PCC-<hub>-<id>`) or a **commissioning certificate** (`CC-<hub>-<id>`).
+  - A failed one gives an **inspection report** (`IR-…`) marked FAILED, which is never a certificate.
+  - Every one includes the checklist results by section, remarks, the inspector and ICTA signatures drawn on the tablet (blank lines for wet signatures if not signed), and a photo page.
+- Company name, address, KRA PIN, phone, email, **logo**, **bank details**, payment terms and the client address are set in **Settings**.
+
+Endpoints: `invoices/{id}/pdf/`, `inspections/{id}/certificate/` (`?photos=0` leaves out the photo page), `settings/logo/` (POST a file / DELETE).
+
 ## Email (password reset)
 
 Users can reset a forgotten password from the sign-in page. They get an emailed link that works once and expires after 24 hours. The PM can also send a reset link from **Settings → Users**, and signed-in users can change their own password from the sidebar.
@@ -212,6 +231,6 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 
 1. ~~Field app~~ — done: see `mobile/`. Next for the app: barcode scanning of serial numbers, and push notifications for new tickets.
 2. ~~Route lines on maps~~ — done (KML/KMZ/GPX/GeoJSON import). Later: PostGIS for spatial queries such as distance from a fault to the nearest closure.
-3. Server-side PDF invoices and inspection certificates, with signatures.
+3. ~~PDF invoices and inspection certificates~~ — done. Later: a QR code on certificates for online verification, and sending invoices to ICTA by email.
 4. Live SAP sync, plus optional posting of consumption back to SAP against WBS elements.
 5. Notifications by SMS or email: logs awaiting approval, hubs ready for inspection, invoices approved.

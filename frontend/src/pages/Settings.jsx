@@ -145,6 +145,33 @@ function SlaTargets({ canEdit }) {
   );
 }
 
+function Logo({ s, canEdit, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const upload = async (file) => {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) { toast('The logo must be a PNG or JPEG image', 'warn'); return; }
+    const fd = new FormData();
+    fd.append('file', file);
+    setBusy(true);
+    try { onChange(await api('/settings/logo/', { method: 'POST', body: fd })); toast('Logo saved — it now appears on invoices and certificates'); } catch (e) { notifyError(e); }
+    setBusy(false);
+  };
+  const remove = async () => {
+    if (!(await confirmDialog({ title: 'Remove logo?', message: 'Invoices and certificates will show the company name only.', confirmText: 'Remove', danger: true }))) return;
+    try { onChange(await api('/settings/logo/', { method: 'DELETE' })); toast('Logo removed', 'info'); } catch (e) { notifyError(e); }
+  };
+  return (
+    <div className="row" style={{ alignItems: 'center', gap: 12 }}>
+      <span className="small" style={{ fontWeight: 500, color: 'var(--text-2)' }}>Logo</span>
+      {s.logo_url ? <img src={s.logo_url} alt="Company logo" style={{ maxHeight: 48, maxWidth: 160, objectFit: 'contain', background: '#fff', borderRadius: 4, padding: 4, border: '1px solid var(--line)' }} />
+        : <span className="muted small">No logo — the company name is used</span>}
+      {canEdit && <label className="btn sm" style={{ cursor: 'pointer' }}>{busy ? 'Uploading…' : s.logo_url ? 'Replace' : 'Upload PNG / JPEG'}
+        <input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { upload(e.target.files[0]); e.target.value = ''; }} /></label>}
+      {canEdit && s.logo_url && <button className="btn sm" onClick={remove}>Remove</button>}
+    </div>
+  );
+}
+
 export default function Settings() {
   const { user } = useAuth();
   const isPm = hasRole(user, 'pm');
@@ -183,8 +210,26 @@ export default function Settings() {
             {field('programme_km', 'Programme fibre target (km)', 'number')}{field('programme_institutions', 'Institutions target', 'number')}
             {field('vat_percent', 'VAT %', 'number')}{field('retention_percent', 'Retention %', 'number')}
             {field('invoice_prefix', 'Invoice number prefix')}{field('client_name', 'Client name')}
-            {field('contractor_name', 'Our company name')}{field('contractor_kra_pin', 'Our KRA PIN')}
-            <label className="full">Our address (shown on invoices)<textarea disabled={!isPm} value={s.contractor_address || ''} onChange={(e) => setS({ ...s, contractor_address: e.target.value })} /></label>
+            {field('payment_terms_days', 'Payment terms (days, 0 = no due date)', 'number')}
+            {field('programme_name', 'Programme name (on invoices)')}
+          </div>
+          <h3 style={{ marginTop: 18 }}>Our company (letterhead on invoices and certificates)</h3>
+          <div className="form" style={{ marginTop: 10 }}>
+            {field('contractor_name', 'Company name')}{field('contractor_kra_pin', 'KRA PIN')}
+            {field('contractor_phone', 'Phone')}{field('contractor_email', 'Email', 'email')}
+            <label className="full">Address<textarea disabled={!isPm} value={s.contractor_address || ''} onChange={(e) => setS({ ...s, contractor_address: e.target.value })} /></label>
+            <div className="full"><Logo s={s} canEdit={isPm} onChange={(next) => { setS((x) => ({ ...x, logo_url: next.logo_url })); }} /></div>
+          </div>
+          <h3 style={{ marginTop: 18 }}>Bank details (printed on invoices)</h3>
+          <div className="form" style={{ marginTop: 10 }}>
+            {field('bank_name', 'Bank')}{field('bank_branch', 'Branch')}
+            {field('bank_account_name', 'Account name')}{field('bank_account_number', 'Account number')}
+            {field('bank_swift', 'SWIFT / bank code')}
+          </div>
+          <h3 style={{ marginTop: 18 }}>Client (bill to)</h3>
+          <div className="form" style={{ marginTop: 10 }}>
+            {field('client_kra_pin', 'Client KRA PIN')}
+            <label className="full">Client address<textarea disabled={!isPm} value={s.client_address || ''} onChange={(e) => setS({ ...s, client_address: e.target.value })} /></label>
           </div>
           {isPm && <div className="row" style={{ marginTop: 12 }}><button className="btn pri" onClick={saveSettings}>Save settings</button><span className="muted small">Next invoice number: {s.invoice_prefix}-{new Date().getFullYear()}-{String(s.next_invoice_seq).padStart(4, '0')}</span></div>}
         </div>

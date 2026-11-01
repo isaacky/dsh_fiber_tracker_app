@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, useApi, usePaged } from '../api.js';
+import { api, download, useApi, usePaged } from '../api.js';
 import Attachments from '../components/Attachments.jsx';
 import { hasRole, useAuth } from '../auth.jsx';
 import { Empty, ErrorBox, Loading, Modal, notifyError, PageHead, Pager, Pill, Select, toast, today, useClientPage } from '../components/ui.jsx';
@@ -80,18 +80,24 @@ export function InspectionForm({ hubId, kind, onClose, onSaved }) {
   );
 }
 
+/** Certificate (passed) or inspection report (failed) as a PDF. */
+export function downloadCertificate(i) {
+  return download(`/inspections/${i.id}/certificate/`, null, `${i.certificate_number || `inspection-${i.id}`}.pdf`).catch(notifyError);
+}
+
 export function InspectionView({ id, onClose }) {
   const ins = useApi(`/inspections/${id}/`);
   const d = ins.data;
   return (
     <Modal title={d ? `${d.kind_label} — ${d.hub_name}` : 'Inspection'} onClose={onClose}
-      actions={<><button className="btn" onClick={() => window.print()}>Print</button><button className="btn" onClick={onClose}>Close</button></>}>
+      actions={<>{d && <button className="btn pri" onClick={() => downloadCertificate(d)}>{d.outcome === 'passed' && d.kind !== 'preventive' ? 'Download certificate (PDF)' : 'Download report (PDF)'}</button>}<button className="btn" onClick={onClose}>Close</button></>}>
       {!d ? <Loading /> : (
         <>
           <div className="row" style={{ marginBottom: 10 }}>
             <span>{d.date}</span><span className="muted">·</span><span>{d.inspector_name}</span>
             {d.client_representative && <><span className="muted">· ICTA:</span><span>{d.client_representative}</span></>}
             <Pill status={d.outcome}>{d.outcome === 'passed' ? 'Passed' : 'Failed'}</Pill>
+            <span className="mono muted small">{d.certificate_number}</span>
           </div>
           <table><tbody>{d.results.map((r, i) => (
             <tr key={r.item}><td className="num muted">{i + 1}</td><td>{r.item_text}{r.remark && <div className="muted small">{r.remark}</div>}</td>
@@ -119,7 +125,8 @@ export function InspectionTable({ rows }) {
               <td>{i.inspector_name}</td><td className="small">{i.client_representative || '—'}</td>
               <td className="r num">{i.counts.pass} / {i.counts.fail} / {i.counts.na}</td>
               <td><Pill status={i.outcome}>{i.outcome === 'passed' ? 'Passed' : 'Failed'}</Pill></td>
-              <td><button className="btn sm" onClick={() => setViewing(i.id)}>View</button></td>
+              <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => setViewing(i.id)}>View</button>{' '}
+                <button className="btn sm" title={i.outcome === 'passed' ? 'Download certificate' : 'Download inspection report'} onClick={() => downloadCertificate(i)}>PDF</button></td>
             </tr>
           ))}</tbody>
         </table>

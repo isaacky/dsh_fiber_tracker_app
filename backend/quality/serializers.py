@@ -47,16 +47,22 @@ class InspectionSerializer(serializers.ModelSerializer):
     hub_name = serializers.CharField(source="hub.name", read_only=True)
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
     counts = serializers.SerializerMethodField()
+    certificate_number = serializers.SerializerMethodField()
 
     class Meta:
         model = Inspection
         fields = (
             "id", "hub", "hub_code", "hub_name", "kind", "kind_label", "template", "date", "inspector",
-            "inspector_name", "client_representative", "outcome", "remarks", "results", "counts", "created_at",
+            "inspector_name", "client_representative", "outcome", "remarks", "results", "counts", "certificate_number", "created_at",
             "client_id",
         )
         extra_kwargs = {"client_id": {"validators": [], "required": False}}
         read_only_fields = ("template", "inspector", "outcome", "created_at")
+
+    def get_certificate_number(self, obj):
+        from documents.builders import certificate_number
+
+        return certificate_number(obj) if obj.pk else None
 
     def get_counts(self, obj):
         c = {"pass": 0, "fail": 0, "na": 0}

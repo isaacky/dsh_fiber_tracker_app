@@ -1,4 +1,7 @@
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -22,15 +25,51 @@ class ProjectSettingsView(APIView):
     write_roles = ("pm",)
 
     def get(self, request):
-        return Response(ProjectSettingsSerializer(ProjectSettings.load()).data)
+        return Response(ProjectSettingsSerializer(ProjectSettings.load(), context={"request": request}).data)
 
     def put(self, request):
-        s = ProjectSettingsSerializer(ProjectSettings.load(), data=request.data, partial=True)
+        s = ProjectSettingsSerializer(ProjectSettings.load(), data=request.data, partial=True, context={"request": request})
         s.is_valid(raise_exception=True)
         s.save()
         return Response(s.data)
 
     patch = put
+
+
+LOGO_TYPES = {"image/png": ".png", "image/jpeg": ".jpg"}
+
+
+class ProjectLogoView(APIView):
+    """Company logo printed on invoices and certificates. POST a file (multipart 'file'); DELETE removes it."""
+
+    write_roles = ("pm",)
+    parser_classes = (MultiPartParser,)
+
+    def post(self, request):
+        f = request.FILES.get("file")
+        if not f:
+            raise ValidationError({"file": "Attach a PNG or JPEG image."})
+        if f.content_type not in LOGO_TYPES:
+            raise ValidationError({"file": "The logo must be a PNG or JPEG image."})
+        if f.size > 2 * 1024 * 1024:
+            raise ValidationError({"file": "The logo must be smaller than 2 MB."})
+        s = ProjectSettings.load()
+        if s.logo:
+            s.logo.delete(save=False)
+        s.logo.save(f"logo{LOGO_TYPES[f.content_type]}", f, save=True)
+        return Response(ProjectSettingsSerializer(s, context={"request": request}).data)
+
+    def delete(self, request):
+        s = ProjectSettings.load()
+        if s.logo:
+            s.logo.delete(save=True)
+        return Response(ProjectSettingsSerializer(s, context={"request": request}).data)
+
+
+def pdf_response(data, filename, inline=False):
+    resp = HttpResponse(data, content_type="application/pdf")
+    resp["Content-Disposition"] = f'{"inline" if inline else "attachment"}; filename="{filename}"'
+    return resp
 
 
 class RateItemViewSet(viewsets.ModelViewSet):
@@ -53,7 +92,7 @@ class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
     read_roles = ("pm", "finance", "icta")
     action_roles = {
         "generate": FIN, "preview": FIN + ("icta",), "ready": FIN + ("icta",),
-        "submit": FIN, "approve": ("icta", "pm"), "reject": ("icta", "pm"), "mark_paid": FIN,
+        "pdf": FIN + ("icta",), "submit": FIN, "approve": ("icta", "pm"), "reject": ("icta", "pm"), "mark_paid": FIN,
     }
     filterset_fields = ("status", "hub")
     search_fields = ("number", "hub__name", "hub__code")
@@ -89,6 +128,15 @@ class InvoiceViewSet(viewsets.ReadOnlyModelViewSet):
         hub = get_object_or_404(Hub, pk=request.data.get("hub"))
         inv = services.generate_invoice(hub, request.user)
         return Response(self.get_serializer(inv).data, status=201)
+
+    @action(detail=True)
+    def pdf(self, request, pk=None):
+        """The invoice as a PDF, with annexes of equipment and institutions."""
+        from documents.builders import invoice_data
+        from documents.invoice_pdf import render_invoice
+
+        inv = self.get_object()
+        return pdf_response(render_invoice(invoice_data(inv)), f"{inv.number}.pdf")
 
     def _move(self, request, name):
         inv = self.get_object()
