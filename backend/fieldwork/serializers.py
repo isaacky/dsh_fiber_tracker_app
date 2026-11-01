@@ -61,13 +61,14 @@ class DailyLogSerializer(serializers.ModelSerializer):
     activity_label = serializers.CharField(source="get_activity_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     created_by_name = serializers.SerializerMethodField()
+    casuals = serializers.IntegerField(required=False, min_value=0, help_text="Total; send the split instead")
     reviewed_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = DailyLog
         fields = (
             "id", "date", "hub", "hub_code", "hub_name", "subcontractor_name", "activity", "activity_label",
-            "core", "km", "casuals", "staff", "notes", "latitude", "longitude", "materials",
+            "core", "km", "casuals_skilled", "casuals_unskilled", "casuals", "staff", "notes", "latitude", "longitude", "materials",
             "status", "status_label", "created_by", "created_by_name", "created_at",
             "reviewed_by", "reviewed_by_name", "reviewed_at", "review_note", "client_id",
         )
@@ -100,6 +101,10 @@ class DailyLogSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"km": "Enter the kilometres installed."})
         if km > 50:
             raise serializers.ValidationError({"km": "More than 50 km in a day looks wrong — please check."})
+        # Older app versions send one "casuals" total: count it as unskilled.
+        total = attrs.pop("casuals", None)
+        if total and "casuals_skilled" not in attrs and "casuals_unskilled" not in attrs:
+            attrs["casuals_unskilled"] = total
         return attrs
 
     @transaction.atomic

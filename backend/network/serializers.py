@@ -38,13 +38,13 @@ class CountySerializer(serializers.ModelSerializer):
 
 
 class SubcontractorSerializer(CostFieldsMixin, serializers.ModelSerializer):
-    cost_fields = ("daily_casual_rate", "daily_staff_rate")
+    cost_fields = ("daily_casual_rate", "daily_skilled_casual_rate", "daily_staff_rate")
 
     class Meta:
         model = Subcontractor
         fields = (
             "id", "name", "contact_person", "phone", "email", "kra_pin",
-            "daily_casual_rate", "daily_staff_rate", "active",
+            "daily_casual_rate", "daily_skilled_casual_rate", "daily_staff_rate", "active",
         )
 
 

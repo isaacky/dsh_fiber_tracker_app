@@ -273,3 +273,27 @@ def test_regions_and_targets(base):
     stats = {r["name"]: r for r in pm.get("/api/dashboard/regions/?kind=admin").data}
     assert stats["Rift Valley"]["built_km"] == 5.0 and stats["Rift Valley"]["pct_of_target"] == 1.0
     assert client(base["users"]["subcontractor"]).get("/api/dashboard/regions/").status_code == 403
+
+
+def test_skilled_and_unskilled_casuals(base):
+    from dashboard.views import labour_cost
+    sub = base["hub"].subcontractor
+    sub.daily_casual_rate, sub.daily_skilled_casual_rate, sub.daily_staff_rate = 800, 1500, 2500
+    sub.save()
+    c = client(base["users"]["subcontractor"])
+    r = c.post("/api/logs/", {"date": str(TODAY()), "hub": base["hub"].id, "activity": "cable_installation",
+                              "core": 48, "km": "1.0", "casuals_skilled": 2, "casuals_unskilled": 6, "staff": 1},
+               format="json")
+    assert r.status_code == 201, r.data
+    assert (r.data["casuals_skilled"], r.data["casuals_unskilled"], r.data["casuals"]) == (2, 6, 8)
+    log = DailyLog.objects.get(pk=r.data["id"])
+    assert labour_cost(DailyLog.objects.filter(pk=log.pk)) == 2 * 1500 + 6 * 800 + 1 * 2500
+    # an older app version sending only a total is counted as unskilled
+    r = c.post("/api/logs/", {"date": str(TODAY()), "hub": base["hub"].id, "activity": "cable_installation",
+                              "core": 48, "km": "1.0", "casuals": 5}, format="json")
+    assert r.status_code == 201, r.data
+    assert (r.data["casuals_skilled"], r.data["casuals_unskilled"], r.data["casuals"]) == (0, 5, 5)
+    # editing the split keeps the total in step
+    r = c.patch(f"/api/logs/{log.pk}/", {"casuals_skilled": 0, "casuals_unskilled": 0}, format="json")
+    assert r.status_code == 200, r.data
+    assert r.data["casuals"] == 0

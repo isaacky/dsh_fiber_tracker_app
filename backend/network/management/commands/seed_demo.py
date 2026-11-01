@@ -301,10 +301,13 @@ class Command(BaseCommand):
     def log(self, hub, date, activity, core, method, km, casuals, staff, items, today, consumption, reviewer):
         age = (today - date).days
         status = LogStatus.APPROVED if age > 3 else LogStatus.SUBMITTED
+        # Trench digging is mostly unskilled; stringing and splicing need more skilled hands.
+        share = {"trenching": .1, "splicing": 1}.get(activity, .3)
+        skilled = min(casuals, round(casuals * share * self.R.uniform(.7, 1.3)))
         log = DailyLog.objects.create(
             date=date, hub=hub, activity=activity, core=core, km=D(str(round(km, 3))),
             created_by=self.sub_users.get(hub.subcontractor_id),
-            casuals=casuals, staff=staff, status=status, reviewed_by=reviewer if status == LogStatus.APPROVED else None,
+            casuals_skilled=skilled, casuals_unskilled=casuals - skilled, staff=staff, status=status, reviewed_by=reviewer if status == LogStatus.APPROVED else None,
             reviewed_at=timezone.now() if status == LogStatus.APPROVED else None)
         LogMaterial.objects.bulk_create([
             LogMaterial(log=log, material=m, quantity=D(str(round(q, 3))), unit_cost=m.unit_cost) for m, q in items if q > 0])

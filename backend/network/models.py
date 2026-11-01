@@ -56,7 +56,10 @@ class Subcontractor(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     email = models.EmailField(blank=True)
     kra_pin = models.CharField("KRA PIN", max_length=20, blank=True)
-    daily_casual_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("800"))
+    daily_casual_rate = models.DecimalField(
+        "Unskilled casual rate per day", max_digits=10, decimal_places=2, default=Decimal("800"))
+    daily_skilled_casual_rate = models.DecimalField(
+        "Skilled casual rate per day", max_digits=10, decimal_places=2, default=Decimal("1200"))
     daily_staff_rate = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("2500"))
     active = models.BooleanField(default=True)
 

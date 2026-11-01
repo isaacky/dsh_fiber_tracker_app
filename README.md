@@ -4,7 +4,7 @@ This system manages the ICTA National Fibre Programme build: about 10,000 km of 
 
 - the daily build by core count (96, 48, 24, 12 and 2-core drop),
 - materials issued and used,
-- manpower (casuals and subcontractor staff),
+- manpower (skilled and unskilled casuals, and subcontractor staff),
 - equipment (OLT, ONU, WAC, access points, UPS),
 - pre-commissioning and commissioning inspections run from checklists,
 - invoices to ICTA for completed hubs.
@@ -168,6 +168,7 @@ The PM and ICTA dashboards show:
   - **Nobody can approve or reject a log they recorded themselves.** Another supervisor or the PM must review it, and bulk approval skips your own logs.
   - A log can't be in the future, and more than 50 km in a day is rejected.
   - Users can only log against hubs they're assigned to.
+  - Casual labourers are recorded as **skilled** and **unskilled**, each costed at the subcontractor's own day rate (Settings → Subcontractors). Logs from before this change are counted as unskilled.
   - A log can be edited only while it's awaiting approval, and only by its author (the PM can always edit).
 - **Audit history** is kept for logs, equipment and invoices (django-simple-history, visible in the admin).
 

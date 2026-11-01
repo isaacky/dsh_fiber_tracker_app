@@ -60,7 +60,7 @@ export default function Home() {
     <Screen title={`Hello, ${user.first_name || user.username}`} subtitle={`${user.role_label}${user.subcontractor_name ? ` · ${user.subcontractor_name}` : ''}`}>
       <SyncBar />
       {can.log_build && <>
-        <Tile title="Record daily build" sub="km by core, materials, casuals and staff, GPS and photos" onPress={() => nav.push('log_form')} />
+        <Tile title="Record daily build" sub="km by core, materials, skilled/unskilled casuals and staff, GPS and photos" onPress={() => nav.push('log_form')} />
         <Tile title="My build logs" sub="What you recorded, and whether it was approved" onPress={() => nav.push('my_logs')} tone={C.info} />
       </>}
       {can.review_logs && <Tile title="Approve build logs" sub="Logs from crews awaiting your review (needs signal)" onPress={() => nav.push('approvals')} tone={C.warn} />}

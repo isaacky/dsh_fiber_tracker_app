@@ -24,7 +24,7 @@ export default function Approvals() {
           <Card key={l.id} onPress={() => nav.push('log_view', { id: l.id, onDone: load })}>
             <Row><Badge text={mine ? 'Your log — someone else approves' : 'Awaiting approval'} tone={mine ? 'muted' : 'info'} /><Muted>{l.date}</Muted></Row>
             <Text style={{ marginTop: 6, fontSize: 16, fontWeight: '600' }}>{l.hub_name}</Text>
-            <Muted>{l.activity_label}{l.core ? ` · ${l.core}-core` : ''} · {l.km} km · {l.casuals} casuals, {l.staff} staff</Muted>
+            <Muted>{l.activity_label}{l.core ? ` · ${l.core}-core` : ''} · {l.km} km · {l.casuals_skilled} skilled + {l.casuals_unskilled} unskilled casuals, {l.staff} staff</Muted>
             <Muted>By {l.created_by_name || '—'} · {l.materials.length} material line{l.materials.length === 1 ? '' : 's'}</Muted>
           </Card>
         );

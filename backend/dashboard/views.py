@@ -40,12 +40,22 @@ def live_logs(hub_qs):
 
 def labour_cost(logs):
     total = ZERO
-    rows = logs.values("hub__subcontractor__daily_casual_rate", "hub__subcontractor__daily_staff_rate").annotate(
-        c=Sum("casuals"), s=Sum("staff"))
+    rows = logs.values("hub__subcontractor__daily_casual_rate", "hub__subcontractor__daily_skilled_casual_rate",
+                       "hub__subcontractor__daily_staff_rate").annotate(
+        cu=Sum("casuals_unskilled"), cs=Sum("casuals_skilled"), s=Sum("staff"))
     for r in rows:
-        total += (r["c"] or 0) * (r["hub__subcontractor__daily_casual_rate"] or ZERO)
+        total += (r["cu"] or 0) * (r["hub__subcontractor__daily_casual_rate"] or ZERO)
+        total += (r["cs"] or 0) * (r["hub__subcontractor__daily_skilled_casual_rate"] or ZERO)
         total += (r["s"] or 0) * (r["hub__subcontractor__daily_staff_rate"] or ZERO)
     return total
+
+
+def labour_for(sub, unskilled, skilled, staff):
+    """Labour cost for man-day counts at one subcontractor's rates."""
+    if not sub:
+        return 0.0
+    return float((unskilled or 0) * sub.daily_casual_rate + (skilled or 0) * sub.daily_skilled_casual_rate
+                 + (staff or 0) * sub.daily_staff_rate)
 
 
 def material_cost(logs):
@@ -119,11 +129,13 @@ class DailyView(APIView):
         for r in logs.filter(activity__in=BUILD_ACTIVITIES).values("date", "core").annotate(km=Sum("km")):
             if r["core"] in CORES:
                 cores[str(r["core"])][idx[r["date"]]] = round(float(r["km"]), 3)
-        casuals, staff = [0] * days, [0] * days
-        for r in logs.values("date").annotate(c=Sum("casuals"), s=Sum("staff")):
-            casuals[idx[r["date"]]] = r["c"] or 0
-            staff[idx[r["date"]]] = r["s"] or 0
-        return Response({"dates": [d.isoformat() for d in dates], "cores": cores, "casuals": casuals, "staff": staff})
+        casuals, skilled, unskilled, staff = [0] * days, [0] * days, [0] * days, [0] * days
+        for r in logs.values("date").annotate(cs=Sum("casuals_skilled"), cu=Sum("casuals_unskilled"), s=Sum("staff")):
+            i = idx[r["date"]]
+            skilled[i], unskilled[i], staff[i] = r["cs"] or 0, r["cu"] or 0, r["s"] or 0
+            casuals[i] = skilled[i] + unskilled[i]
+        return Response({"dates": [d.isoformat() for d in dates], "cores": cores, "casuals": casuals,
+                         "casuals_skilled": skilled, "casuals_unskilled": unskilled, "staff": staff})
 
 
 class ProgressView(APIView):
@@ -195,7 +207,8 @@ class ManpowerView(APIView):
             logs = logs.filter(date__lte=p["date_to"])
         show_cost = can_see_costs(request.user)
         agg = {r["hub__subcontractor"]: r for r in logs.values("hub__subcontractor").annotate(
-            c=Sum("casuals"), s=Sum("staff"), n=Count("id"), days=Count("date", distinct=True))}
+            cs=Sum("casuals_skilled"), cu=Sum("casuals_unskilled"), s=Sum("staff"), n=Count("id"),
+            days=Count("date", distinct=True))}
         km = dict(logs.filter(activity__in=BUILD_ACTIVITIES).values("hub__subcontractor").annotate(
             k=Sum("km")).values_list("hub__subcontractor", "k"))
         subs = Subcontractor.objects.filter(id__in=[k for k in agg if k])
@@ -204,12 +217,13 @@ class ManpowerView(APIView):
         rows = []
         for sub in subs:
             a = agg.get(sub.id, {})
-            c, s, k = a.get("c") or 0, a.get("s") or 0, float(km.get(sub.id) or 0)
+            cs, cu, s, k = a.get("cs") or 0, a.get("cu") or 0, a.get("s") or 0, float(km.get(sub.id) or 0)
+            c = cs + cu
             row = {"subcontractor": sub.id, "name": sub.name, "contact": sub.contact_person, "phone": sub.phone,
-                   "casual_days": c, "staff_days": s, "logs": a.get("n", 0), "working_days": a.get("days", 0),
+                   "casual_days": c, "skilled_casual_days": cs, "unskilled_casual_days": cu, "staff_days": s, "logs": a.get("n", 0), "working_days": a.get("days", 0),
                    "km_built": round(k, 2), "man_days_per_km": round((c + s) / k, 1) if k else None}
             if show_cost:
-                row["labour_cost"] = float(c * sub.daily_casual_rate + s * sub.daily_staff_rate)
+                row["labour_cost"] = labour_for(sub, cu, cs, s)
             rows.append(row)
         rows.sort(key=lambda r: -(r["casual_days"] + r["staff_days"]))
         return Response(rows)
@@ -227,7 +241,7 @@ class CostsView(APIView):
         mat = dict(LogMaterial.objects.filter(log__hub_id__in=ids).exclude(log__status=LogStatus.REJECTED)
                    .values("log__hub").annotate(v=Sum(F("quantity") * F("unit_cost"))).values_list("log__hub", "v"))
         lab = {r["hub"]: r for r in DailyLog.objects.filter(hub_id__in=ids).exclude(status=LogStatus.REJECTED)
-               .values("hub").annotate(c=Sum("casuals"), s=Sum("staff"))}
+               .values("hub").annotate(cs=Sum("casuals_skilled"), cu=Sum("casuals_unskilled"), s=Sum("staff"))}
         inv = dict(Invoice.objects.filter(hub_id__in=ids).exclude(status=InvoiceStatus.REJECTED)
                    .values("hub").annotate(t=Sum("subtotal")).values_list("hub", "t"))
         rows = []
@@ -235,8 +249,7 @@ class CostsView(APIView):
             m = float(mat.get(h.id) or 0)
             l = lab.get(h.id, {})
             sub = h.subcontractor
-            labour = float((l.get("c") or 0) * (sub.daily_casual_rate if sub else 0)
-                           + (l.get("s") or 0) * (sub.daily_staff_rate if sub else 0))
+            labour = labour_for(sub, l.get("cu"), l.get("cs"), l.get("s"))
             s = summaries[h.id]
             invoiced = float(inv.get(h.id) or 0)
             rows.append({"hub": h.id, "code": h.code, "name": h.name, "status": s["status"],

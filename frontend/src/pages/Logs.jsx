@@ -43,7 +43,7 @@ export function LogForm({ log, onClose, onSaved }) {
   const [f, setF] = useState(log ? {
     ...log, core: log.core ?? '', materials: log.materials.map((m) => ({ material: m.material, quantity: String(m.quantity) })),
   } : {
-    date: today(), hub: '', activity: 'aerial_stringing', core: 48, km: '', casuals: 0, staff: 0,
+    date: today(), hub: '', activity: 'aerial_stringing', core: 48, km: '', casuals_skilled: 0, casuals_unskilled: 0, staff: 0,
     notes: '', latitude: null, longitude: null, materials: [],
   });
   const [touchedMats, setTouchedMats] = useState(!!log);
@@ -71,7 +71,7 @@ export function LogForm({ log, onClose, onSaved }) {
     setBusy(true);
     const body = {
       date: f.date, hub: f.hub, activity: f.activity, core: f.core === '' ? null : Number(f.core),
-      km: f.km || 0, casuals: Number(f.casuals) || 0, staff: Number(f.staff) || 0, notes: f.notes,
+      km: f.km || 0, casuals_skilled: Number(f.casuals_skilled) || 0, casuals_unskilled: Number(f.casuals_unskilled) || 0, staff: Number(f.staff) || 0, notes: f.notes,
       latitude: f.latitude || null, longitude: f.longitude || null,
       materials: f.materials.filter((m) => m.material && Number(m.quantity) > 0),
     };
@@ -93,7 +93,8 @@ export function LogForm({ log, onClose, onSaved }) {
         <label>Activity<Select value={f.activity} onChange={(v) => set('activity', v)} options={ACTIVITIES.map(([v, l]) => ({ value: v, label: l }))} /></label>
         <label>Core count<Select value={f.core} onChange={(v) => set('core', v)} placeholder={needsCore ? undefined : 'Not applicable'} options={CORES.map((c) => ({ value: c, label: coreLabel(c) }))} /></label>
         <label>Distance (km)<input type="number" step="0.01" min="0" value={f.km} onChange={(e) => set('km', e.target.value)} /></label>
-        <label>Casual labourers<input type="number" min="0" value={f.casuals} onChange={(e) => set('casuals', e.target.value)} /></label>
+        <label>Skilled casuals<input type="number" min="0" value={f.casuals_skilled} onChange={(e) => set('casuals_skilled', e.target.value)} /></label>
+        <label>Unskilled casuals<input type="number" min="0" value={f.casuals_unskilled} onChange={(e) => set('casuals_unskilled', e.target.value)} /></label>
         <label>Subcontractor staff<input type="number" min="0" value={f.staff} onChange={(e) => set('staff', e.target.value)} /></label>
         <div className="full">
           <div className="small" style={{ fontWeight: 500, color: 'var(--text-2)', marginBottom: 6 }}>
@@ -161,7 +162,8 @@ export function LogDetail({ id, onClose, onChanged }) {
             <div><div className="k">Activity</div><div className="v">{d.activity_label}</div></div>
             <div><div className="k">Core count</div><div className="v">{d.core ? coreLabel(d.core) : '—'}</div></div>
             <div><div className="k">Distance</div><div className="v num">{fmt(d.km, 2)} km</div></div>
-            <div><div className="k">Casuals / staff</div><div className="v num">{d.casuals} / {d.staff}</div></div>
+            <div><div className="k">Casuals: skilled / unskilled</div><div className="v num">{d.casuals_skilled} / {d.casuals_unskilled} <span className="muted small">({d.casuals} total)</span></div></div>
+            <div><div className="k">Subcontractor staff</div><div className="v num">{d.staff}</div></div>
             <div><div className="k">Recorded by</div><div className="v">{d.created_by_name || '—'}<div className="muted small">{dateTime(d.created_at)}</div></div></div>
             <div><div className="k">Reviewed by</div><div className="v">{d.reviewed_by_name || '—'}<div className="muted small">{d.reviewed_at ? dateTime(d.reviewed_at) : ''}</div></div></div>
             <div><div className="k">GPS</div><div className="v">{d.latitude ? <a href={`https://www.openstreetmap.org/?mlat=${d.latitude}&mlon=${d.longitude}#map=16/${d.latitude}/${d.longitude}`} target="_blank" rel="noreferrer">{d.latitude}, {d.longitude}</a> : '—'}</div></div>
@@ -214,7 +216,7 @@ export function LogTable({ rows, onChanged, selectable, selected, setSelected })
           <thead><tr>
             {selectable && <th><input type="checkbox" aria-label="Select all on this page" checked={allOn} disabled={!pageIds.length}
               onChange={(e) => { const n = new Set(selected); pageIds.forEach((id) => (e.target.checked ? n.add(id) : n.delete(id))); setSelected(n); }} /></th>}
-            <th>Date</th><th>Hub</th><th>Activity</th><th>Core</th><th className="r">km</th><th className="r">Casuals</th><th className="r">Staff</th><th className="r">Materials</th><th>Status</th><th />
+            <th>Date</th><th>Hub</th><th>Activity</th><th>Core</th><th className="r">km</th><th className="r" title="Skilled / unskilled casuals">Casuals S / U</th><th className="r">Staff</th><th className="r">Materials</th><th>Status</th><th />
           </tr></thead>
           <tbody>
             {rows.map((l) => (
@@ -225,7 +227,7 @@ export function LogTable({ rows, onChanged, selectable, selected, setSelected })
                 <td>{l.activity_label}{l.notes && <div className="muted small" style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={l.notes}>{l.notes}</div>}</td>
                 <td className="num">{l.core ? `${l.core}c` : '—'}</td>
                 <td className="r num">{fmt(l.km, 2)}</td>
-                <td className="r num">{l.casuals}</td>
+                <td className="r num" title={`${l.casuals_skilled} skilled, ${l.casuals_unskilled} unskilled`}>{l.casuals_skilled} / {l.casuals_unskilled}</td>
                 <td className="r num">{l.staff}</td>
                 <td className="r num" title={l.materials.map((m) => `${m.material_name} ${fmt(m.quantity)} ${m.unit}`).join('\n')}>{l.materials.length} items</td>
                 <td><Pill status={l.status}>{l.status_label}</Pill>{own(l) && l.status === 'submitted' && canReviewRole && <div className="muted small">your log</div>}</td>
@@ -272,7 +274,7 @@ export default function Logs() {
 
   return (
     <>
-      <PageHead title="Daily build log" sub="Crews report daily: km per core count, materials used, casuals and staff on site. Another supervisor approves before quantities can be invoiced.">
+      <PageHead title="Daily build log" sub="Crews report daily: km per core count, materials used, skilled and unskilled casuals and staff on site. Another supervisor approves before quantities can be invoiced.">
         <button className="btn" onClick={exportCsv}>Export CSV</button>
         {canRecord && <button className="btn pri" onClick={() => setCreating(true)}>+ Record daily build</button>}
       </PageHead>

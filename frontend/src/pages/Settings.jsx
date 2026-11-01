@@ -31,7 +31,7 @@ function UserForm({ user: u, onClose, onSaved }) {
 }
 
 function SubcontractorForm({ sub, onClose, onSaved }) {
-  const [f, setF] = useState(sub || { name: '', contact_person: '', phone: '', email: '', kra_pin: '', daily_casual_rate: 800, daily_staff_rate: 2500, active: true });
+  const [f, setF] = useState(sub || { name: '', contact_person: '', phone: '', email: '', kra_pin: '', daily_casual_rate: 800, daily_skilled_casual_rate: 1200, daily_staff_rate: 2500, active: true });
   const [err, setErr] = useState('');
   const save = async () => {
     try { await api(sub ? `/subcontractors/${sub.id}/` : '/subcontractors/', { method: sub ? 'PATCH' : 'POST', body: f }); toast(`${f.name} saved`); onSaved(); } catch (e) { setErr(e.message); notifyError(e); }
@@ -42,7 +42,7 @@ function SubcontractorForm({ sub, onClose, onSaved }) {
       actions={<><span className="error" style={{ marginRight: 'auto' }}>{err}</span><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" onClick={save}>Save</button></>}>
       <div className="form">
         {field('name', 'Company name')}{field('contact_person', 'Contact person')}{field('phone', 'Phone')}{field('email', 'Email', 'email')}{field('kra_pin', 'KRA PIN')}
-        {field('daily_casual_rate', 'Casual rate per day (KES)', 'number')}{field('daily_staff_rate', 'Staff rate per day (KES)', 'number')}
+        {field('daily_skilled_casual_rate', 'Skilled casual rate per day (KES)', 'number')}{field('daily_casual_rate', 'Unskilled casual rate per day (KES)', 'number')}{field('daily_staff_rate', 'Staff rate per day (KES)', 'number')}
       </div>
     </Modal>
   );
@@ -208,10 +208,10 @@ export default function Settings() {
       <div className="card" style={{ marginTop: 14 }}>
         <div className="row"><h3>Subcontractors</h3><span className="spacer" />{isPm && <button className="btn sm" onClick={() => setModal({ sub: null })}>+ Add</button>}</div>
         {!subs.data ? <Loading /> : (
-          <table style={{ marginTop: 8 }}><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th className="r">Casual / day</th><th className="r">Staff / day</th><th /></tr></thead>
+          <table style={{ marginTop: 8 }}><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th className="r">Skilled casual / day</th><th className="r">Unskilled casual / day</th><th className="r">Staff / day</th><th /></tr></thead>
             <tbody>{subPage.rows.map((x) => (
               <tr key={x.id}><td>{x.name}</td><td>{x.contact_person}</td><td className="mono small">{x.phone}</td>
-                <td className="r num">{fmt(x.daily_casual_rate)}</td><td className="r num">{fmt(x.daily_staff_rate)}</td>
+                <td className="r num">{fmt(x.daily_skilled_casual_rate)}</td><td className="r num">{fmt(x.daily_casual_rate)}</td><td className="r num">{fmt(x.daily_staff_rate)}</td>
                 <td>{isPm && <button className="btn sm" onClick={() => setModal({ sub: x })}>Edit</button>}</td></tr>
             ))}</tbody></table>
         )}

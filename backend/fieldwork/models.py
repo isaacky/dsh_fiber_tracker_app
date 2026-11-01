@@ -89,8 +89,10 @@ class DailyLog(models.Model):
     activity = models.CharField(max_length=30, choices=Activity.choices)
     core = models.PositiveSmallIntegerField(choices=CORE_CHOICES, null=True, blank=True)
     km = models.DecimalField(max_digits=8, decimal_places=3, default=0)
-    casuals = models.PositiveIntegerField(default=0)
-    staff = models.PositiveIntegerField(default=0, help_text="Skilled / subcontractor staff on site")
+    casuals_skilled = models.PositiveIntegerField("Skilled casuals", default=0, help_text="e.g. splicers' helpers, climbers")
+    casuals_unskilled = models.PositiveIntegerField("Unskilled casuals", default=0, help_text="General labourers")
+    casuals = models.PositiveIntegerField(default=0, editable=False, help_text="Total casuals (skilled + unskilled), kept for totals")
+    staff = models.PositiveIntegerField(default=0, help_text="Subcontractor staff on site")
     notes = models.TextField(blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
@@ -110,6 +112,13 @@ class DailyLog(models.Model):
     class Meta:
         ordering = ["-date", "-id"]
         indexes = [models.Index(fields=["hub", "date"]), models.Index(fields=["date"])]
+
+    def save(self, *args, **kwargs):
+        # Older callers send only a total: treat it as unskilled.
+        if self._state.adding and not self.casuals_skilled and not self.casuals_unskilled and self.casuals:
+            self.casuals_unskilled = self.casuals
+        self.casuals = (self.casuals_skilled or 0) + (self.casuals_unskilled or 0)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.date} {self.hub_id} {self.activity} {self.km} km"

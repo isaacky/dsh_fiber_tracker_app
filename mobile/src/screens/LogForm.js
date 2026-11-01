@@ -28,7 +28,7 @@ export default function LogForm() {
   const hubs = useMemo(() => data.hubs.map((h) => ({ value: h.id, label: h.name, sub: `${h.code} · ${h.county} · ${h.status_label}` })), [data.hubs]);
   const mats = useMemo(() => data.materials.map((m) => ({ value: m.id, label: m.name, sub: `${m.code} · ${m.unit}` })), [data.materials]);
   const activities = data.choices.activities;
-  const [f, setF] = useState({ day: 0, hub: null, activity: 'aerial_stringing', core: 48, km: '', casuals: '', staff: '', notes: '', materials: [] });
+  const [f, setF] = useState({ day: 0, hub: null, activity: 'aerial_stringing', core: 48, km: '', skilled: '', unskilled: '', staff: '', notes: '', materials: [] });
   const [touched, setTouched] = useState(false);
   const [photos, setPhotos] = useState([]);
   const [gps, setGps] = useState({ state: 'finding' });
@@ -58,7 +58,7 @@ export default function LogForm() {
     const client_id = uuid();
     const body = {
       client_id, date: localDate(-f.day), hub: f.hub, activity: f.activity, core: needsCore ? f.core : null,
-      km: km.toFixed(3), casuals: Number(f.casuals) || 0, staff: Number(f.staff) || 0, notes: f.notes.trim(),
+      km: km.toFixed(3), casuals_skilled: Number(f.skilled) || 0, casuals_unskilled: Number(f.unskilled) || 0, staff: Number(f.staff) || 0, notes: f.notes.trim(),
       latitude: gps.state === 'ok' ? coord(gps.latitude) : null, longitude: gps.state === 'ok' ? coord(gps.longitude) : null,
       materials: f.materials.filter((m) => m.material && Number(m.quantity) > 0).map((m) => ({ material: m.material, quantity: String(m.quantity) })),
     };
@@ -91,8 +91,11 @@ export default function LogForm() {
       )}
       <Row style={{ alignItems: 'flex-start' }}>
         <View style={{ flex: 1, minWidth: 140 }}><Field label="Distance (km)"><Input keyboardType="decimal-pad" value={f.km} onChangeText={(v) => set('km', v)} placeholder="0.00" /></Field></View>
-        <View style={{ flex: 1, minWidth: 110 }}><Field label="Casuals"><Input keyboardType="number-pad" value={f.casuals} onChangeText={(v) => set('casuals', v)} placeholder="0" /></Field></View>
         <View style={{ flex: 1, minWidth: 110 }}><Field label="Staff"><Input keyboardType="number-pad" value={f.staff} onChangeText={(v) => set('staff', v)} placeholder="0" /></Field></View>
+      </Row>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1, minWidth: 130 }}><Field label="Skilled casuals"><Input keyboardType="number-pad" value={f.skilled} onChangeText={(v) => set('skilled', v)} placeholder="0" /></Field></View>
+        <View style={{ flex: 1, minWidth: 130 }}><Field label="Unskilled casuals"><Input keyboardType="number-pad" value={f.unskilled} onChangeText={(v) => set('unskilled', v)} placeholder="0" /></Field></View>
       </Row>
 
       <Card>

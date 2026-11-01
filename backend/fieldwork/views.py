@@ -200,15 +200,16 @@ class DailyLogViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = 'attachment; filename="build-logs.csv"'
         w = csv.writer(resp)
-        head = ["date", "hub_code", "hub", "subcontractor", "activity", "core", "km", "casuals",
-                "staff", "status", "materials", "notes", "recorded_by"]
+        head = ["date", "hub_code", "hub", "subcontractor", "activity", "core", "km", "skilled_casuals",
+                "unskilled_casuals", "total_casuals", "staff", "status", "materials", "notes", "recorded_by"]
         if show_cost:
             head.append("material_cost")
         w.writerow(head)
         for log in qs:
             mats = list(log.materials.all())
             row = [log.date, log.hub.code, log.hub.name, getattr(log.hub.subcontractor, "name", ""),
-                   log.get_activity_display(), log.core or "", log.km, log.casuals, log.staff,
+                   log.get_activity_display(), log.core or "", log.km, log.casuals_skilled,
+                   log.casuals_unskilled, log.casuals, log.staff,
                    log.status, "; ".join(f"{m.material.code} {m.material.name}: {m.quantity}" for m in mats),
                    log.notes, str(log.created_by or "")]
             if show_cost:

@@ -51,7 +51,8 @@ export default function LogView({ id, onDone }) {
             <KV k="Activity" v={d.activity_label} />
             <KV k="Core" v={d.core ? `${d.core}-core` : '—'} />
             <KV k="Distance" v={`${d.km} km`} />
-            <KV k="Casuals / staff" v={`${d.casuals} / ${d.staff}`} />
+            <KV k="Casuals (skilled / unskilled)" v={`${d.casuals_skilled ?? 0} / ${d.casuals_unskilled ?? d.casuals}`} />
+            <KV k="Staff" v={String(d.staff)} />
             <KV k="Recorded by" v={`${d.created_by_name || '—'} · ${when(d.created_at)}`} />
             <KV k="GPS" v={d.latitude ? `${d.latitude}, ${d.longitude}` : 'none'} />
             {!!d.notes && <KV k="Notes" v={d.notes} />}
