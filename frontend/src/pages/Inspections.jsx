@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, useApi } from '../api.js';
+import { api, useApi, usePaged } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
-import { Empty, ErrorBox, Loading, Modal, PageHead, Pill, Select, toast, today } from '../components/ui.jsx';
+import { Empty, ErrorBox, Loading, Modal, notifyError, PageHead, Pager, Pill, Select, toast, today, useClientPage } from '../components/ui.jsx';
 
 const KIND_LABEL = { pre_commissioning: 'Pre-commissioning', commissioning: 'Commissioning' };
 
@@ -27,9 +27,9 @@ export function InspectionForm({ hubId, kind, onClose, onSaved }) {
         method: 'POST',
         body: { hub: hubId, kind, ...f, results: items.map((i) => ({ item: i.id, result: answers[i.id]?.result, remark: answers[i.id]?.remark || '' })) },
       });
-      toast(`${KIND_LABEL[kind]} ${r.outcome}`);
+      toast(r.outcome === 'passed' ? `${KIND_LABEL[kind]} passed — hub moves to the next stage` : `${KIND_LABEL[kind]} failed — the hub needs re-inspection`, r.outcome === 'passed' ? 'success' : 'warn', 6000);
       onSaved(r);
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); notifyError(e); }
     setBusy(false);
   };
 
@@ -132,9 +132,10 @@ export default function Inspections() {
   const [form, setForm] = useState(null);
   const [kind, setKind] = useState('');
   const queue = useApi('/inspections/queue/');
-  const history = useApi('/inspections/', { kind, page_size: 300 });
+  const history = usePaged('/inspections/', { kind }, 25);
   const canInspect = hasRole(user, 'pm', 'inspector');
   const q = queue.data || [];
+  const qp = useClientPage(q, 25);
   const counts = useMemo(() => ({
     pre: q.filter((r) => r.next === 'pre_commissioning').length,
     com: q.filter((r) => r.next === 'commissioning').length,
@@ -153,7 +154,7 @@ export default function Inspections() {
         <div className="tablewrap" style={{ marginBottom: 14 }}>
           <table>
             <thead><tr><th>Hub</th><th>County</th><th>Subcontractor</th><th>Stage</th><th>Next inspection</th><th /></tr></thead>
-            <tbody>{q.map((r) => (
+            <tbody>{qp.rows.map((r) => (
               <tr key={r.hub}>
                 <td><Link to={`/hubs/${r.hub}`}>{r.name}</Link> <span className="mono muted small">{r.code}</span></td>
                 <td>{r.county}</td><td>{r.subcontractor || '—'}</td>
@@ -165,11 +166,12 @@ export default function Inspections() {
           </table>
         </div>
       )}
+      <Pager {...qp.pager} />
       <div className="section-title">
         <h2>History</h2>
         <Select value={kind} onChange={setKind} placeholder="All types" options={[{ value: 'pre_commissioning', label: 'Pre-commissioning' }, { value: 'commissioning', label: 'Commissioning' }]} />
       </div>
-      {!history.data ? <Loading /> : <InspectionTable rows={history.data.results} />}
+      {!history.data ? <Loading /> : <><InspectionTable rows={history.rows} /><Pager {...history.pager} /></>}
       {form && <InspectionForm {...form} onClose={() => setForm(null)} onSaved={() => { setForm(null); queue.reload(); history.reload(); }} />}
     </>
   );

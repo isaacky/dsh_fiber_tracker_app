@@ -1,7 +1,7 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import Layout from './components/Layout.jsx';
-import { Loading } from './components/ui.jsx';
+import { DialogHost, Loading } from './components/ui.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Equipment from './pages/Equipment.jsx';
 import HubDetail from './pages/HubDetail.jsx';
@@ -13,10 +13,17 @@ import Login from './pages/Login.jsx';
 import Logs from './pages/Logs.jsx';
 import Manpower from './pages/Manpower.jsx';
 import Materials from './pages/Materials.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
 import Settings from './pages/Settings.jsx';
 
 export default function App() {
+  return <><Screens /><DialogHost /></>;
+}
+
+function Screens() {
   const { user, ready } = useAuth();
+  const location = useLocation();
+  if (location.pathname.startsWith('/reset-password')) return <ResetPassword />;
   if (!ready) return <Loading />;
   if (!user) return <Login />;
   return (

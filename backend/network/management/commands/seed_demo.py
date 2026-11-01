@@ -2,7 +2,7 @@
 logs, stock issues, equipment, inspections and invoices. All names are fictional.
 
     python manage.py seed_demo            # refuses if hubs already exist
-    python manage.py seed_demo --wipe     # deletes operational data first
+    python manage.py seed_demo --wipe     # deletes operational data and regions first
 Demo logins (password demo1234): pm, finance, inspector, icta, supervisor1-3, sub1-5.
 """
 import random
@@ -19,7 +19,8 @@ from billing.models import Invoice, InvoiceLine, InvoiceStatus
 from billing.services import generate_invoice, transition
 from fieldwork.models import DailyLog, Equipment, LogMaterial, LogStatus, Material, StockIssue
 from integrations.models import ImportBatch
-from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Subcontractor
+from network.management.commands.setup_defaults import default_region_names
+from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Region, Subcontractor
 from quality.models import ChecklistTemplate, Inspection, InspectionResult
 from quality.serializers import mark_institutions_connected
 
@@ -33,17 +34,31 @@ SUBCONTRACTORS = [
     ("Lakeside Infra Co.", "George Otieno", "+254 744 000 404"),
     ("Highlands Civil & Fibre", "Mary Njeri", "+254 755 000 505"),
 ]
-REGION_SUB = {"Nairobi": 0, "Central": 4, "Coast": 2, "Eastern": 0, "North Eastern": 1, "Nyanza": 3,
+# admin region -> index of the subcontractor working there
+REGION_SUB = {"Nairobi & Central": 0, "Coast": 2, "Eastern": 4, "North Eastern": 1, "Nyanza": 3,
               "Rift Valley": 1, "Western": 3}
+# county -> [(town, latitude, longitude)] (approximate town centres)
 TOWNS = {
-    "Nairobi": ["Kasarani", "Embakasi"], "Kiambu": ["Thika", "Ruiru"], "Murang'a": ["Kangema"], "Nyeri": ["Othaya"],
-    "Kirinyaga": ["Kerugoya"], "Mombasa": ["Likoni"], "Kilifi": ["Malindi", "Mariakani"], "Kwale": ["Ukunda"],
-    "Taita Taveta": ["Voi"], "Machakos": ["Athi River", "Kangundo"], "Makueni": ["Wote"], "Kitui": ["Mwingi"],
-    "Meru": ["Maua"], "Embu": ["Runyenjes"], "Garissa": ["Dadaab"], "Wajir": ["Habaswein"], "Mandera": ["Elwak"],
-    "Kisumu": ["Ahero", "Maseno"], "Siaya": ["Bondo"], "Homa Bay": ["Mbita"], "Migori": ["Awendo"],
-    "Kisii": ["Ogembo"], "Nakuru": ["Naivasha", "Molo"], "Uasin Gishu": ["Turbo"], "Kericho": ["Litein"],
-    "Narok": ["Kilgoris"], "Kajiado": ["Kitengela", "Loitokitok"], "Kakamega": ["Mumias"], "Bungoma": ["Webuye"],
-    "Busia": ["Malaba"],
+    "Nairobi": [("Kasarani", -1.2210, 36.8980), ("Embakasi", -1.3190, 36.8950)],
+    "Kiambu": [("Thika", -1.0333, 37.0693), ("Ruiru", -1.1460, 36.9610)],
+    "Murang'a": [("Kangema", -0.6840, 36.9640)], "Nyeri": [("Othaya", -0.5460, 36.9430)],
+    "Kirinyaga": [("Kerugoya", -0.4980, 37.2820)], "Mombasa": [("Likoni", -4.0900, 39.6600)],
+    "Kilifi": [("Malindi", -3.2190, 40.1170), ("Mariakani", -3.8630, 39.4730)], "Kwale": [("Ukunda", -4.2840, 39.5670)],
+    "Taita Taveta": [("Voi", -3.3960, 38.5560)],
+    "Machakos": [("Athi River", -1.4560, 36.9780), ("Kangundo", -1.3000, 37.3500)],
+    "Makueni": [("Wote", -1.7800, 37.6300)], "Kitui": [("Mwingi", -0.9340, 38.0600)],
+    "Meru": [("Maua", 0.2330, 37.9400)], "Embu": [("Runyenjes", -0.4200, 37.5700)],
+    "Garissa": [("Dadaab", 0.0600, 40.3100)], "Wajir": [("Habaswein", 1.0100, 39.4900)],
+    "Mandera": [("Elwak", 2.8000, 40.9300)],
+    "Kisumu": [("Ahero", -0.1700, 34.9200), ("Maseno", -0.0040, 34.6000)], "Siaya": [("Bondo", -0.1000, 34.2700)],
+    "Homa Bay": [("Mbita", -0.4300, 34.2100)], "Migori": [("Awendo", -0.9000, 34.5300)],
+    "Kisii": [("Ogembo", -0.8000, 34.7200)],
+    "Nakuru": [("Naivasha", -0.7170, 36.4330), ("Molo", -0.2500, 35.7300)],
+    "Uasin Gishu": [("Turbo", 0.6300, 35.0500)], "Kericho": [("Litein", -0.5800, 35.1900)],
+    "Narok": [("Kilgoris", -1.0000, 34.8800)],
+    "Kajiado": [("Kitengela", -1.4750, 36.9600), ("Loitokitok", -2.9300, 37.5100)],
+    "Kakamega": [("Mumias", 0.3360, 34.4900)], "Bungoma": [("Webuye", 0.6100, 34.7700)],
+    "Busia": [("Malaba", 0.6300, 34.2800)],
 }
 MATERIALS = [  # code, name, unit, category, core, unit cost KES
     ("100096", "Fibre cable 96-core", "m", "cable", 96, "210"),
@@ -79,11 +94,11 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         if Hub.objects.exists() and not opts["wipe"]:
             raise CommandError("Hubs already exist. Use --wipe to delete operational data and reseed.")
-        call_command("setup_defaults")
         self.R = random.Random(opts["seed"])
         with transaction.atomic():
             if opts["wipe"]:
                 self.wipe()
+            call_command("setup_defaults")
             self.build()
 
     def wipe(self):
@@ -92,6 +107,7 @@ class Command(BaseCommand):
             model.objects.all().delete()
         User.objects.filter(is_superuser=False).delete()
         Subcontractor.objects.all().delete()
+        Region.objects.all().delete()  # demo resets regions to the default lists
 
     def user(self, username, role, first, last, sub=None, staff=False):
         u = User.objects.create(username=username, role=role, first_name=first, last_name=last, subcontractor=sub,
@@ -112,8 +128,11 @@ class Command(BaseCommand):
         self.user("icta", Role.ICTA, "ICTA", "Project Office")
         supervisors = [self.user(f"supervisor{i + 1}", Role.SUPERVISOR, n, "Supervisor")
                        for i, n in enumerate(["Brian", "Esther", "Hassan"])]
+        self.sub_users = {}
         for i, s in enumerate(subs):
-            self.user(f"sub{i + 1}", Role.SUBCONTRACTOR, s.contact_person.split()[0], s.contact_person.split()[-1], sub=s)
+            self.sub_users[s.id] = self.user(f"sub{i + 1}", Role.SUBCONTRACTOR, s.contact_person.split()[0],
+                                             s.contact_person.split()[-1], sub=s)
+        regions = {(r.kind, r.name): r for r in Region.objects.all()}
 
         mats = {}
         for code, name, unit, cat, core, cost in MATERIALS:
@@ -123,13 +142,17 @@ class Command(BaseCommand):
 
         hubs, n = [], 0
         for county_name, towns in TOWNS.items():
-            county = County.objects.select_related("region").get(name=county_name)
-            for town in towns:
+            county = County.objects.get(name=county_name)
+            admin_name, kplc_name = default_region_names(county_name)
+            admin_region, kplc_region = regions.get(("admin", admin_name)), regions.get(("kplc", kplc_name))
+            town_names = [t for t, _, _ in towns]
+            for town, lat, lng in towns:
                 n += 1
-                sub = subs[REGION_SUB[county.region.name]]
+                sub = subs[REGION_SUB.get(admin_name, 0)]
                 hub = Hub.objects.create(
                     code=f"HUB-{county_name[:3].upper().replace(chr(39), '')}-{n:02d}", name=f"{town} Hub",
-                    county=county, subcontractor=sub, supervisor=supervisors[n % 3])
+                    county=county, admin_region=admin_region, kplc_region=kplc_region, subcontractor=sub,
+                    supervisor=supervisors[n % 3], latitude=D(str(lat)), longitude=D(str(lng)))
                 n_inst = R.randint(8, 22)
                 plan = {96: R.randint(15, 60) if R.random() > .3 else 0, 48: R.randint(20, 70), 24: R.randint(10, 45),
                         12: R.randint(8, 30), 2: round(n_inst * R.uniform(.25, .6), 1)}
@@ -139,11 +162,13 @@ class Command(BaseCommand):
                 used = set()
                 for _ in range(n_inst):
                     cat = R.choice(INST_CATS)
-                    name = f"{R.choice(towns + [town + ' ' + R.choice(['Central', 'Township', 'Market', 'Hill'])])} {INST_WORDS[cat]}"
+                    name = f"{R.choice(town_names + [town + ' ' + R.choice(['Central', 'Township', 'Market', 'Hill'])])} {INST_WORDS[cat]}"
                     if name in used:
                         name += f" {len(used) + 1}"
                     used.add(name)
-                    Institution.objects.create(hub=hub, name=name, category=cat)
+                    Institution.objects.create(
+                        hub=hub, name=name, category=cat,
+                        latitude=D(str(round(lat + R.uniform(-.08, .08), 6))), longitude=D(str(round(lng + R.uniform(-.08, .08), 6))))
                 hubs.append((hub, plan))
 
         pre_t = ChecklistTemplate.objects.get(kind="pre_commissioning", active=True)
@@ -263,7 +288,8 @@ class Command(BaseCommand):
         age = (today - date).days
         status = LogStatus.APPROVED if age > 3 else LogStatus.SUBMITTED
         log = DailyLog.objects.create(
-            date=date, hub=hub, activity=activity, core=core, method=method, km=D(str(round(km, 3))),
+            date=date, hub=hub, activity=activity, core=core, km=D(str(round(km, 3))),
+            created_by=self.sub_users.get(hub.subcontractor_id),
             casuals=casuals, staff=staff, status=status, reviewed_by=reviewer if status == LogStatus.APPROVED else None,
             reviewed_at=timezone.now() if status == LogStatus.APPROVED else None)
         LogMaterial.objects.bulk_create([

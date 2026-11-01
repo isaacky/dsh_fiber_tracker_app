@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { api, download, useApi } from '../api.js';
-import { Empty, ErrorBox, Loading, PageHead, Select, toast } from '../components/ui.jsx';
+import { api, download, useApi, usePaged } from '../api.js';
+import { Empty, ErrorBox, Loading, notifyError, PageHead, Pager, Select, toast, useClientPage } from '../components/ui.jsx';
 
 export default function Imports() {
   const kinds = useApi('/imports/kinds/');
-  const history = useApi('/imports/', { page_size: 50 });
+  const history = usePaged('/imports/', {}, 25);
   const [kind, setKind] = useState('materials');
   const [file, setFile] = useState(null);
   const [dryRun, setDryRun] = useState(true);
@@ -12,6 +12,7 @@ export default function Imports() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const k = kinds.data?.kinds.find((x) => x.code === kind);
+  const errPage = useClientPage(result?.errors, 20, result?.id);
 
   const upload = async () => {
     if (!file) { setErr('Choose a CSV file first.'); return; }
@@ -21,8 +22,9 @@ export default function Imports() {
     try {
       const r = await api('/imports/upload/', { method: 'POST', body: fd });
       setResult(r); history.reload();
-      toast(dryRun ? 'Check complete — nothing was saved' : 'Import complete');
-    } catch (e) { setErr(e.message); }
+      if (r.rows_failed) toast(`${r.rows_failed} row${r.rows_failed === 1 ? '' : 's'} with problems — see the list`, 'warn', 7000);
+      else toast(dryRun ? `Check passed: ${r.rows_total} rows OK — nothing saved yet` : `Imported ${r.rows_created} new, ${r.rows_updated} updated`);
+    } catch (e) { setErr(e.message); notifyError(e); }
     setBusy(false);
   };
 
@@ -50,7 +52,7 @@ export default function Imports() {
                 <div className="muted">Columns:</div>
                 <div className="mono" style={{ wordBreak: 'break-word' }}>{k.columns.join(', ')}</div>
                 <div className="muted" style={{ marginTop: 4 }}>{k.help}</div>
-                <button className="btn sm" style={{ marginTop: 8 }} onClick={() => download('/imports/template/', { kind }, `${kind}-template.csv`).catch((e) => toast(e.message))}>Download template</button>
+                <button className="btn sm" style={{ marginTop: 8 }} onClick={() => download('/imports/template/', { kind }, `${kind}-template.csv`).catch(notifyError)}>Download template</button>
               </div>
             )}
             <label>CSV file<input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files[0] || null)} /></label>
@@ -70,23 +72,24 @@ export default function Imports() {
                 <b style={{ color: result.rows_failed ? 'var(--crit)' : undefined }}>{result.rows_failed}</b> with errors
                 {result.dry_run && <span className="muted"> — check only, nothing saved</span>}
               </p>
-              {result.rows_failed > 0 && (
+              {result.rows_failed > 0 && (<>
                 <div className="tablewrap" style={{ maxHeight: 300 }}>
                   <table><thead><tr><th>Row</th><th>Problem</th></tr></thead>
-                    <tbody>{result.errors.map((e) => <tr key={e.row}><td className="num">{e.row}</td><td>{e.error}</td></tr>)}</tbody></table>
+                    <tbody>{errPage.rows.map((e) => <tr key={e.row}><td className="num">{e.row}</td><td>{e.error}</td></tr>)}</tbody></table>
                 </div>
-              )}
+                <Pager {...errPage.pager} />
+              </>)}
               {result.dry_run && result.rows_failed === 0 && <button className="btn pri" onClick={() => { setDryRun(false); }}>Looks good — untick "Check only" and import</button>}
             </>
           )}
         </div>
       </div>
       <div className="section-title"><h2>Import history</h2></div>
-      {!history.data ? <Loading /> : history.data.results.length === 0 ? <Empty>No imports yet.</Empty> : (
+      {!history.data ? <Loading /> : history.rows.length === 0 ? <Empty>No imports yet.</Empty> : (<>
         <div className="tablewrap">
           <table>
             <thead><tr><th>When</th><th>Type</th><th>File</th><th>By</th><th className="r">Rows</th><th className="r">New</th><th className="r">Updated</th><th className="r">Errors</th><th>Mode</th></tr></thead>
-            <tbody>{history.data.results.map((b) => (
+            <tbody>{history.rows.map((b) => (
               <tr key={b.id}>
                 <td className="small num">{b.created_at.slice(0, 16).replace('T', ' ')}</td><td>{b.kind_label}</td><td className="small">{b.file_name}</td>
                 <td className="small">{b.uploaded_by_name}</td><td className="r num">{b.rows_total}</td><td className="r num">{b.rows_created}</td>
@@ -95,7 +98,8 @@ export default function Imports() {
             ))}</tbody>
           </table>
         </div>
-      )}
+        <Pager {...history.pager} />
+      </>)}
     </>
   );
 }

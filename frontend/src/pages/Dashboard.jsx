@@ -4,9 +4,12 @@ import { useApi } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
 import Chart from '../components/Chart.jsx';
 import { axisStyle, base, coreColor, theme } from '../components/chartTheme.js';
+import HubMap from '../components/HubMap.jsx';
+import RegionStats from '../components/RegionStats.jsx';
 import {
-  CORES, coreLabel, ErrorBox, fmt, Kpi, Loading, moneyShort, PageHead, Pill, Select, shortDate,
+  CORES, coreLabel, ErrorBox, fmt, Kpi, Loading, moneyShort, PageHead, Pager, Pill, Select, shortDate, useClientPage,
 } from '../components/ui.jsx';
+import { useRegions } from './Hubs.jsx';
 
 function sumInvoices(inv, statuses) {
   return statuses.reduce((s, k) => s + (inv?.[k]?.total || 0), 0);
@@ -15,16 +18,20 @@ function sumInvoices(inv, statuses) {
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [filters, setFilters] = useState({ region: '', subcontractor: '' });
+  const [filters, setFilters] = useState({ admin_region: '', kplc_region: '', subcontractor: '' });
+  const [regionKind, setRegionKind] = useState('admin');
   const [days, setDays] = useState('60');
   const canCost = user.can_see_costs;
   const isSub = user.effective_role === 'subcontractor';
 
-  const regions = useApi('/regions/');
+  const adminRegions = useRegions('admin');
+  const kplcRegions = useRegions('kplc');
+  const mapRoles = hasRole(user, 'pm', 'icta');
+  const hubMap = useApi(mapRoles ? '/hubs/map/' : null, filters);
   const subs = useApi(isSub ? null : '/subcontractors/');
   const summary = useApi('/dashboard/summary/', filters);
   const daily = useApi('/dashboard/daily/', { ...filters, days });
-  const byRegion = useApi('/dashboard/progress/', { ...filters, group: 'region' });
+  const byRegion = useApi(mapRoles ? null : '/dashboard/progress/', { ...filters, group: regionKind === 'kplc' ? 'kplc_region' : 'admin_region' });
   const bySub = useApi(isSub ? null : '/dashboard/progress/', { ...filters, group: 'subcontractor' });
   const byCore = useApi('/dashboard/progress/', { ...filters, group: 'core' });
   const pipeline = useApi('/dashboard/pipeline/', filters);
@@ -126,7 +133,8 @@ export default function Dashboard() {
 
   const regionOpt = useMemo(() => pctBars(byRegion.data, t.accent), [byRegion.data, t.accent]); // eslint-disable-line react-hooks/exhaustive-deps
   const subOpt = useMemo(() => pctBars(bySub.data, t.accent), [bySub.data, t.accent]); // eslint-disable-line react-hooks/exhaustive-deps
-  const regionEvents = useMemo(() => ({ click: (p) => navigate(`/hubs?region=${byRegion.data[p.dataIndex].id}`) }), [byRegion.data, navigate]);
+  const regionEvents = useMemo(() => ({ click: (p) => { const id = byRegion.data?.[p.dataIndex]?.id; if (id) navigate(`/hubs?${regionKind === 'kplc' ? 'kplc_region' : 'admin_region'}=${id}`); } }), [byRegion.data, navigate, regionKind]);
+  const costPage = useClientPage(costs.data, 10, JSON.stringify(filters));
   const subEvents = useMemo(() => ({ click: (p) => { const id = bySub.data[p.dataIndex].id; if (id) navigate(`/hubs?subcontractor=${id}`); } }), [bySub.data, navigate]);
 
   const pipeOpt = useMemo(() => {
@@ -158,8 +166,8 @@ export default function Dashboard() {
   return (
     <>
       <PageHead title={title} sub={`${S.hubs} hubs · data as of ${shortDate(S.as_of)} · click any chart to drill down`}>
-        <Select value={filters.region} onChange={(v) => setFilters({ ...filters, region: v })} placeholder="All regions"
-          options={(regions.data || []).map((r) => ({ value: r.id, label: r.name }))} />
+        <Select value={filters.admin_region} onChange={(v) => setFilters({ ...filters, admin_region: v })} placeholder="All ICTA regions" options={adminRegions} />
+        <Select value={filters.kplc_region} onChange={(v) => setFilters({ ...filters, kplc_region: v })} placeholder="All KPLC regions" options={kplcRegions} />
         {!isSub && (
           <Select value={filters.subcontractor} onChange={(v) => setFilters({ ...filters, subcontractor: v })} placeholder="All subcontractors"
             options={(subs.data || []).map((s) => ({ value: s.id, label: s.name }))} />
@@ -194,6 +202,22 @@ export default function Dashboard() {
         )}
       </div>
 
+      {mapRoles && (
+        <>
+          <div className="card" style={{ marginTop: 14 }}>
+            <div className="row">
+              <div><h3>Hubs on the map</h3><div className="hint">Click a hub to see its number of institutions, how many are connected, and its progress</div></div>
+              <span className="spacer" />
+              {hubMap.data && <span className="muted small">{hubMap.data.hubs.length} hubs mapped{hubMap.data.unmapped ? ` · ${hubMap.data.unmapped} without coordinates` : ''}</span>}
+            </div>
+            <HubMap hubs={hubMap.data?.hubs} onOpen={(id) => navigate(`/hubs/${id}`)} />
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <RegionStats kind={regionKind} setKind={setRegionKind} filters={filters} />
+          </div>
+        </>
+      )}
+
       <div className="grid cols2" style={{ marginTop: 14 }}>
         <div className="card">
           <div className="row">
@@ -210,44 +234,43 @@ export default function Dashboard() {
       </div>
 
       <div className="grid cols2" style={{ marginTop: 14 }}>
-        <div className="card">
-          <h3>Progress by region</h3><div className="hint">% of planned km built · click a region for its hubs</div>
-          {regionOpt ? <Chart option={regionOpt} onEvents={regionEvents} height={300} ariaLabel="Progress by region" /> : <Loading />}
-        </div>
-        {!isSub ? (
+        {!mapRoles && (
+          <div className="card">
+            <div className="row">
+              <div><h3>Progress by region</h3><div className="hint">% of planned km built · click a region for its hubs</div></div>
+              <span className="spacer" />
+              <div className="seg">
+                <button className={regionKind === 'admin' ? 'on' : ''} onClick={() => setRegionKind('admin')}>ICTA</button>
+                <button className={regionKind === 'kplc' ? 'on' : ''} onClick={() => setRegionKind('kplc')}>KPLC</button>
+              </div>
+            </div>
+            {regionOpt ? <Chart option={regionOpt} onEvents={regionEvents} height={300} ariaLabel="Progress by region" /> : <Loading />}
+          </div>
+        )}
+        {!isSub && (
           <div className="card">
             <h3>Progress by subcontractor</h3><div className="hint">% of planned km built · click for their hubs</div>
             {subOpt ? <Chart option={subOpt} onEvents={subEvents} height={300} ariaLabel="Progress by subcontractor" /> : <Loading />}
           </div>
-        ) : (
-          <div className="card">
-            <h3>Hub pipeline</h3><div className="hint">Hubs at each stage · click to list them</div>
-            {pipeOpt ? <Chart option={pipeOpt} onEvents={pipeEvents} height={300} ariaLabel="Hub pipeline" /> : <Loading />}
-          </div>
-        )}
-      </div>
-
-      <div className="grid cols2" style={{ marginTop: 14 }}>
-        {!isSub && (
-          <div className="card">
-            <h3>Hub pipeline</h3><div className="hint">Hubs at each stage · click to list them</div>
-            {pipeOpt ? <Chart option={pipeOpt} onEvents={pipeEvents} height={280} ariaLabel="Hub pipeline" /> : <Loading />}
-          </div>
         )}
         <div className="card">
+          <h3>Hub pipeline</h3><div className="hint">Hubs at each stage · click to list them</div>
+          {pipeOpt ? <Chart option={pipeOpt} onEvents={pipeEvents} height={300} ariaLabel="Hub pipeline" /> : <Loading />}
+        </div>
+        <div className="card">
           <h3>Manpower on site</h3><div className="hint">Daily headcount from build logs</div>
-          {manpowerOpt ? <Chart option={manpowerOpt} height={280} ariaLabel="Daily manpower" /> : <Loading />}
+          {manpowerOpt ? <Chart option={manpowerOpt} height={300} ariaLabel="Daily manpower" /> : <Loading />}
         </div>
       </div>
 
       {canCost && costs.data && (
         <>
-          <div className="section-title"><h2>Cost vs invoiced, by hub (internal)</h2><span className="muted small">Top 12 hubs by cost · material cost uses SAP/CSV unit costs</span></div>
+          <div className="section-title"><h2>Cost vs invoiced, by hub (internal)</h2><span className="muted small">Highest cost first · material cost uses SAP/CSV unit costs</span></div>
           <div className="tablewrap">
             <table>
               <thead><tr><th>Hub</th><th>Stage</th><th className="r">Built km</th><th className="r">Materials</th><th className="r">Labour</th><th className="r">Total cost</th><th className="r">Cost / km</th><th className="r">Invoiced (excl. VAT)</th><th className="r">Margin</th></tr></thead>
               <tbody>
-                {costs.data.slice(0, 12).map((r) => (
+                {costPage.rows.map((r) => (
                   <tr key={r.hub}>
                     <td><Link to={`/hubs/${r.hub}`}>{r.name}</Link> <span className="muted mono small">{r.code}</span></td>
                     <td><Pill status={r.status}>{r.status_label}</Pill></td>
@@ -263,6 +286,7 @@ export default function Dashboard() {
               </tbody>
             </table>
           </div>
+          <Pager {...costPage.pager} sizes={[10, 25, 50]} />
         </>
       )}
     </>

@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { api } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
+import { Modal, notifyError, toast } from './ui.jsx';
 
 const ALL = ['pm', 'supervisor', 'subcontractor', 'inspector', 'finance', 'icta'];
 export const NAV = [
@@ -29,8 +32,32 @@ function Logo() {
   );
 }
 
+function ChangePassword({ onClose }) {
+  const [f, setF] = useState({ old_password: '', new_password: '', repeat: '' });
+  const [err, setErr] = useState('');
+  const save = async () => {
+    setErr('');
+    if (f.new_password !== f.repeat) { setErr('The new passwords do not match.'); return; }
+    try {
+      await api('/auth/password/change/', { method: 'POST', body: { old_password: f.old_password, new_password: f.new_password } });
+      toast('Password changed');
+      onClose();
+    } catch (e) { setErr(e.message); notifyError(e); }
+  };
+  const field = (k, l) => <label>{l}<input type="password" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
+  return (
+    <Modal title="Change password" onClose={onClose}
+      actions={<><span className="error" style={{ marginRight: 'auto' }}>{err}</span><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" onClick={save}>Change password</button></>}>
+      <div className="form" style={{ gridTemplateColumns: '1fr' }}>
+        {field('old_password', 'Current password')}{field('new_password', 'New password (at least 8 characters)')}{field('repeat', 'Repeat new password')}
+      </div>
+    </Modal>
+  );
+}
+
 export default function Layout() {
   const { user, logout } = useAuth();
+  const [pwOpen, setPwOpen] = useState(false);
   const items = [];
   let pending = null;
   NAV.forEach((n) => {
@@ -49,11 +76,13 @@ export default function Layout() {
           {user.role_label}{user.subcontractor_name ? ` · ${user.subcontractor_name}` : ''}
           <div style={{ marginTop: 8 }} className="row">
             {user.effective_role === 'pm' && <a className="btn sm" href="/admin/" target="_blank" rel="noreferrer">Admin</a>}
-            <button className="btn sm" onClick={logout}>Sign out</button>
+            <button className="btn sm" onClick={() => setPwOpen(true)}>Password</button>
+            <button className="btn sm" onClick={() => { logout(); toast('Signed out', 'info'); }}>Sign out</button>
           </div>
         </div>
       </aside>
       <main><Outlet /></main>
+      {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
     </div>
   );
 }

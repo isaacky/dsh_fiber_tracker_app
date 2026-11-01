@@ -112,6 +112,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "config.pagination.Pagination",
     "PAGE_SIZE": 50,
     "COERCE_DECIMAL_TO_STRING": False,
+    "DEFAULT_THROTTLE_RATES": {"password": os.environ.get("PASSWORD_THROTTLE", "10/hour")},
 }
 
 SIMPLE_JWT = {
@@ -130,3 +131,20 @@ SAP = {
     "PLANT": os.environ.get("SAP_PLANT", ""),
     "TIMEOUT": int(os.environ.get("SAP_TIMEOUT", "30")),
 }
+
+# ---- Email (password reset). In development emails are printed in the runserver console.
+# For production set EMAIL_HOST etc. (e.g. Office 365: smtp.office365.com, port 587, TLS).
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend" if os.environ.get("EMAIL_HOST")
+    else "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Fibre Build Tracker <no-reply@localhost>")
+# Where the React app lives — used to build the link in reset emails.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+PASSWORD_RESET_TIMEOUT = int(os.environ.get("PASSWORD_RESET_TIMEOUT", str(24 * 3600)))

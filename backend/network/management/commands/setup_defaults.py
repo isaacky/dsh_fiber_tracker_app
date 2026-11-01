@@ -1,5 +1,5 @@
 """Load reference data needed in every environment (safe to run repeatedly):
-regions & 47 counties, inspection checklists, the rate card and project settings."""
+47 counties, ICTA administrative and KPLC regions, inspection checklists, the rate card and project settings."""
 from decimal import Decimal
 
 from django.core.management.base import BaseCommand
@@ -9,9 +9,18 @@ from billing.models import ProjectSettings, RateItem
 from network.models import County, Region
 from quality.models import ChecklistItem, ChecklistTemplate
 
-REGIONS = {
-    "Nairobi": ["Nairobi"],
-    "Central": ["Kiambu", "Kirinyaga", "Murang'a", "Nyandarua", "Nyeri"],
+COUNTIES = [
+    "Baringo", "Bomet", "Bungoma", "Busia", "Elgeyo-Marakwet", "Embu", "Garissa", "Homa Bay", "Isiolo", "Kajiado",
+    "Kakamega", "Kericho", "Kiambu", "Kilifi", "Kirinyaga", "Kisii", "Kisumu", "Kitui", "Kwale", "Laikipia", "Lamu",
+    "Machakos", "Makueni", "Mandera", "Marsabit", "Meru", "Migori", "Mombasa", "Murang'a", "Nairobi", "Nakuru",
+    "Nandi", "Narok", "Nyamira", "Nyandarua", "Nyeri", "Samburu", "Siaya", "Taita Taveta", "Tana River",
+    "Tharaka-Nithi", "Trans Nzoia", "Turkana", "Uasin Gishu", "Vihiga", "Wajir", "West Pokot",
+]
+
+# Starting lists only — rename, add or remove regions in Settings to match ICTA's and KPLC's official lists.
+# The county lists are used for demo data and as a suggestion when a hub's region is blank in a CSV import.
+ADMIN_REGIONS = {
+    "Nairobi & Central": ["Nairobi", "Kiambu", "Kirinyaga", "Murang'a", "Nyandarua", "Nyeri"],
     "Coast": ["Kilifi", "Kwale", "Lamu", "Mombasa", "Taita Taveta", "Tana River"],
     "Eastern": ["Embu", "Isiolo", "Kitui", "Machakos", "Makueni", "Marsabit", "Meru", "Tharaka-Nithi"],
     "North Eastern": ["Garissa", "Mandera", "Wajir"],
@@ -20,6 +29,24 @@ REGIONS = {
                     "Narok", "Samburu", "Trans Nzoia", "Turkana", "Uasin Gishu", "West Pokot"],
     "Western": ["Bungoma", "Busia", "Kakamega", "Vihiga"],
 }
+KPLC_REGIONS = {
+    "Nairobi": ["Nairobi", "Kiambu", "Kajiado", "Machakos", "Makueni", "Kitui"],
+    "Mt Kenya": ["Nyeri", "Kirinyaga", "Murang'a", "Nyandarua", "Embu", "Meru", "Tharaka-Nithi", "Laikipia", "Isiolo"],
+    "Coast": ["Mombasa", "Kilifi", "Kwale", "Lamu", "Taita Taveta", "Tana River"],
+    "North Eastern": ["Garissa", "Wajir", "Mandera", "Marsabit"],
+    "Central Rift": ["Nakuru", "Baringo", "Kericho", "Bomet", "Narok", "Samburu"],
+    "North Rift": ["Uasin Gishu", "Trans Nzoia", "Elgeyo-Marakwet", "Nandi", "West Pokot", "Turkana"],
+    "West Kenya": ["Kakamega", "Bungoma", "Busia", "Vihiga", "Kisumu", "Siaya"],
+    "South Nyanza": ["Homa Bay", "Migori", "Kisii", "Nyamira"],
+}
+
+
+def default_region_names(county_name):
+    """(admin region name, KPLC region name) suggested for a county."""
+    admin = next((r for r, cs in ADMIN_REGIONS.items() if county_name in cs), None)
+    kplc = next((r for r, cs in KPLC_REGIONS.items() if county_name in cs), None)
+    return admin, kplc
+
 
 PRE_COMMISSIONING = [
     ("Civil works", "Route built as per approved design and wayleave"),
@@ -73,10 +100,13 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **opts):
-        for region, counties in REGIONS.items():
-            r, _ = Region.objects.get_or_create(name=region)
-            for c in counties:
-                County.objects.get_or_create(name=c, defaults={"region": r})
+        for c in COUNTIES:
+            County.objects.get_or_create(name=c)
+        # Only seed a region list when that kind has none yet, so edits made in Settings are kept.
+        for kind, regions in (("admin", ADMIN_REGIONS), ("kplc", KPLC_REGIONS)):
+            if not Region.objects.filter(kind=kind).exists():
+                for name in regions:
+                    Region.objects.create(kind=kind, name=name)
         for kind, name, items in (("pre_commissioning", "Pre-commissioning checklist", PRE_COMMISSIONING),
                                   ("commissioning", "Commissioning checklist", COMMISSIONING)):
             if not ChecklistTemplate.objects.filter(kind=kind).exists():
@@ -87,5 +117,5 @@ class Command(BaseCommand):
             RateItem.objects.get_or_create(code=code, defaults={"description": desc, "unit": unit, "rate": Decimal(rate)})
         ProjectSettings.load()
         self.stdout.write(self.style.SUCCESS(
-            f"Defaults ready: {County.objects.count()} counties, {ChecklistTemplate.objects.count()} checklists, "
+            f"Defaults ready: {County.objects.count()} counties, {Region.objects.count()} regions, {ChecklistTemplate.objects.count()} checklists, "
             f"{RateItem.objects.count()} rate items."))

@@ -103,12 +103,14 @@ class StockIssueViewSet(viewsets.ModelViewSet):
 class DailyLogFilter(django_filters.FilterSet):
     date_from = django_filters.DateFilter(field_name="date", lookup_expr="gte")
     date_to = django_filters.DateFilter(field_name="date", lookup_expr="lte")
-    region = django_filters.NumberFilter(field_name="hub__county__region")
+    admin_region = django_filters.NumberFilter(field_name="hub__admin_region")
+    kplc_region = django_filters.NumberFilter(field_name="hub__kplc_region")
     subcontractor = django_filters.NumberFilter(field_name="hub__subcontractor")
 
     class Meta:
         model = DailyLog
-        fields = ("hub", "activity", "core", "status", "method", "date_from", "date_to", "region", "subcontractor")
+        fields = ("hub", "activity", "core", "status", "date_from", "date_to", "admin_region", "kplc_region",
+                  "subcontractor", "created_by")
 
 
 class DailyLogViewSet(viewsets.ModelViewSet):
@@ -144,6 +146,10 @@ class DailyLogViewSet(viewsets.ModelViewSet):
 
     def _review(self, request, status):
         log = self.get_object()
+        if log.created_by_id == request.user.id:
+            raise PermissionDenied("You cannot approve or reject a log you recorded yourself — another supervisor or the PM must review it.")
+        if log.status != LogStatus.SUBMITTED:
+            raise serializers.ValidationError({"status": f"This log is already {log.get_status_display().lower()}."})
         log.status = status
         log.reviewed_by = request.user
         log.reviewed_at = timezone.now()
@@ -165,8 +171,25 @@ class DailyLogViewSet(viewsets.ModelViewSet):
     def bulk_approve(self, request):
         ids = request.data.get("ids") or []
         qs = self.get_queryset().filter(id__in=ids, status=LogStatus.SUBMITTED)
-        n = qs.update(status=LogStatus.APPROVED, reviewed_by=request.user, reviewed_at=timezone.now())
-        return Response({"approved": n})
+        own = qs.filter(created_by=request.user).count()
+        n = qs.exclude(created_by=request.user).update(
+            status=LogStatus.APPROVED, reviewed_by=request.user, reviewed_at=timezone.now())
+        return Response({"approved": n, "skipped_own": own})
+
+    def retrieve(self, request, *args, **kwargs):
+        log = self.get_object()
+        data = self.get_serializer(log).data
+        data["history"] = [
+            {"when": h.history_date, "by": str(h.history_user) if h.history_user_id else None,
+             "change": {"+": "Created", "~": "Changed", "-": "Deleted"}[h.history_type], "status": h.status,
+             "km": float(h.km)}
+            for h in log.history.select_related("history_user").order_by("history_date")
+        ]
+        data["can_review"] = (
+            role_of(request.user) in REVIEW_ROLES and log.status == LogStatus.SUBMITTED
+            and log.created_by_id != request.user.id
+        )
+        return Response(data)
 
     @action(detail=False)
     def export(self, request):
@@ -175,7 +198,7 @@ class DailyLogViewSet(viewsets.ModelViewSet):
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = 'attachment; filename="build-logs.csv"'
         w = csv.writer(resp)
-        head = ["date", "hub_code", "hub", "subcontractor", "activity", "core", "method", "km", "casuals",
+        head = ["date", "hub_code", "hub", "subcontractor", "activity", "core", "km", "casuals",
                 "staff", "status", "materials", "notes", "recorded_by"]
         if show_cost:
             head.append("material_cost")
@@ -183,7 +206,7 @@ class DailyLogViewSet(viewsets.ModelViewSet):
         for log in qs:
             mats = list(log.materials.all())
             row = [log.date, log.hub.code, log.hub.name, getattr(log.hub.subcontractor, "name", ""),
-                   log.get_activity_display(), log.core or "", log.method, log.km, log.casuals, log.staff,
+                   log.get_activity_display(), log.core or "", log.km, log.casuals, log.staff,
                    log.status, "; ".join(f"{m.material.code} {m.material.name}: {m.quantity}" for m in mats),
                    log.notes, str(log.created_by or "")]
             if show_cost:

@@ -10,8 +10,8 @@ class HubPlanInline(admin.TabularInline):
 
 @admin.register(Hub)
 class HubAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "county", "subcontractor", "supervisor", "start_date")
-    list_filter = ("county__region", "subcontractor")
+    list_display = ("code", "name", "county", "admin_region", "kplc_region", "subcontractor", "supervisor")
+    list_filter = ("admin_region", "kplc_region", "subcontractor")
     search_fields = ("code", "name")
     inlines = [HubPlanInline]
 
@@ -19,10 +19,10 @@ class HubAdmin(admin.ModelAdmin):
 @admin.register(Institution)
 class InstitutionAdmin(admin.ModelAdmin):
     list_display = ("name", "category", "hub", "connected")
-    list_filter = ("category", "connected", "hub__county__region")
+    list_filter = ("category", "connected", "hub__admin_region")
     search_fields = ("name", "hub__code")
 
 
-admin.site.register(Region)
-admin.site.register(County, list_display=("name", "region"), list_filter=("region",))
+admin.site.register(Region, list_display=("name", "kind", "target_km", "target_institutions"), list_filter=("kind",))
+admin.site.register(County)
 admin.site.register(Subcontractor, list_display=("name", "contact_person", "phone", "active"))

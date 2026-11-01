@@ -3,7 +3,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from accounts.views import MeView, UserViewSet
+from accounts.views import ChangePasswordView, ForgotPasswordView, MeView, ResetPasswordView, UserViewSet
 from billing.views import InvoiceViewSet, ProjectSettingsView, RateItemViewSet
 from dashboard import views as dash
 from fieldwork.views import DailyLogViewSet, EquipmentViewSet, MaterialViewSet, StockIssueViewSet
@@ -38,6 +38,9 @@ api = [
     path("auth/token/", TokenObtainPairView.as_view(), name="token"),
     path("auth/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("auth/me/", MeView.as_view(), name="me"),
+    path("auth/password/forgot/", ForgotPasswordView.as_view(), name="password-forgot"),
+    path("auth/password/reset/", ResetPasswordView.as_view(), name="password-reset"),
+    path("auth/password/change/", ChangePasswordView.as_view(), name="password-change"),
     path("settings/", ProjectSettingsView.as_view(), name="project-settings"),
     path("dashboard/summary/", dash.SummaryView.as_view()),
     path("dashboard/daily/", dash.DailyView.as_view()),
@@ -45,6 +48,7 @@ api = [
     path("dashboard/pipeline/", dash.PipelineView.as_view()),
     path("dashboard/manpower/", dash.ManpowerView.as_view()),
     path("dashboard/costs/", dash.CostsView.as_view()),
+    path("dashboard/regions/", dash.RegionStatsView.as_view()),
     path("", include(router.urls)),
 ]
 

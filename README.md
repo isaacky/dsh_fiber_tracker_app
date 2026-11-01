@@ -54,6 +54,13 @@ npm run dev                         # http://localhost:5173  (proxies /api to :8
 **Demo logins** (password `demo1234`): `pm`, `finance`, `inspector`, `icta`, `supervisor1`–`supervisor3`, `sub1`–`sub5`.
 For a clean system, skip `seed_demo`. Instead run `python manage.py setup_defaults` and `python manage.py createsuperuser`.
 
+**Updating an existing install** (after pulling new code):
+```bash
+cd backend && python manage.py migrate        # apply database changes
+python manage.py seed_demo --wipe             # demo only: rebuild demo data
+cd ../frontend && npm install                 # picks up new packages (e.g. Leaflet for the map)
+```
+
 **Production-like (Docker):** `docker compose up --build` and open http://localhost:8080. Commit the migrations first.
 
 ## Roles
@@ -66,6 +73,35 @@ For a clean system, skip `seed_demo`. Instead run `python manage.py setup_defaul
 | Inspector (QA) | All hubs | Run pre-commissioning / commissioning checklists |
 | Finance | Everything, including costs | Import SAP CSVs, edit rate card, generate/submit invoices, mark paid |
 | ICTA (client) | Progress, inspections, submitted invoices — **never internal costs** | Approve or reject invoices |
+
+## Email (password reset)
+
+Users can reset a forgotten password from the sign-in page. They get an emailed link that works once and expires after 24 hours. The PM can also send a reset link from **Settings → Users**, and signed-in users can change their own password from the sidebar.
+
+In development, emails are printed in the `runserver` terminal. Copy the link from there. For real email, set these environment variables (Office 365 example):
+
+```
+EMAIL_HOST=smtp.office365.com   EMAIL_PORT=587   EMAIL_USE_TLS=1
+EMAIL_HOST_USER=noreply@yourcompany.co.ke   EMAIL_HOST_PASSWORD=...
+DEFAULT_FROM_EMAIL="Fibre Build Tracker <noreply@yourcompany.co.ke>"
+FRONTEND_URL=https://fibre.yourcompany.co.ke      # used to build the link in the email
+```
+
+## Regions
+
+Every hub has two regions:
+
+- **ICTA administrative region** — ICTA's grouping, e.g. Kasarani is in "Nairobi & Central".
+- **KPLC region** — the grouping used on site, e.g. Kasarani is in "Nairobi".
+
+Both lists are managed in **Settings → Regions & targets**. The starting lists are placeholders, so rename them to match the official ones.
+
+Each region can have a target in km and in institutions. Leave a target blank to use the total of the region's hubs.
+
+The PM and ICTA dashboards show:
+
+- a **map of hubs**. Clicking a hub shows its institution count, how many are connected, and its progress. Hubs need latitude/longitude.
+- **statistics per region**, switchable between ICTA and KPLC regions.
 
 ## Business rules (enforced by the API)
 
@@ -82,6 +118,7 @@ For a clean system, skip `seed_demo`. Instead run `python manage.py setup_defaul
   - Quantities are approved km per core × rate card, plus installed OLT/WAC/ONU/AP × rate. Then less retention, plus VAT.
   - Workflow: Draft → Submitted → Approved (ICTA) → Paid, or Rejected (the hub can then be re-invoiced).
 - **Daily logs:**
+  - **Nobody can approve or reject a log they recorded themselves.** Another supervisor or the PM must review it, and bulk approval skips your own logs.
   - A log can't be in the future, and more than 50 km in a day is rejected.
   - Users can only log against hubs they're assigned to.
   - A log can be edited only while it's awaiting approval, and only by its author (the PM can always edit).
@@ -95,7 +132,7 @@ SAP owns the material master, unit costs and goods issues. Until the live connec
 |---|---|
 | Material master & costs | `sap_material_number, name, unit, category, core, unit_cost, currency` |
 | Stock issues (goods issues) | `date, reference, sap_material_number, quantity, subcontractor, hub_code, notes` |
-| Hubs & design km | `code, name, county, subcontractor, latitude, longitude, planned_96, planned_48, planned_24, planned_12, planned_2` |
+| Hubs & design km | `code, name, county, admin_region, kplc_region, subcontractor, latitude, longitude, planned_96, planned_48, planned_24, planned_12, planned_2` |
 | Institutions | `hub_code, name, category, latitude, longitude, contact_person, phone` |
 
 Re-importing is safe:
@@ -114,14 +151,14 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 
 ## Main API endpoints (all under `/api/`)
 
-- `auth/token/`, `auth/refresh/`, `auth/me/`
-- `hubs/` (filters `region`, `status`, `subcontractor`, `search`), `hubs/options_list/`, `institutions/`
+- `auth/token/`, `auth/refresh/`, `auth/me/`, `auth/password/forgot|reset|change/`, `users/{id}/send_reset/`
+- `regions/` (`?kind=admin|kplc`, with targets), `hubs/` (filters `admin_region`, `kplc_region`, `status`, `subcontractor`, `search`), `hubs/map/`, `hubs/options_list/`, `institutions/`
 - `logs/` (+ `approve`, `reject`, `bulk_approve`, `export` CSV), `materials/` (+ `ledger`), `stock-issues/`
 - `equipment/` (+ `summary`)
 - `checklists/`, `inspections/` (+ `queue`)
 - `invoices/` (+ `ready`, `preview`, `generate`, `submit`, `approve`, `reject`, `mark_paid`), `rate-items/`, `settings/`
 - `imports/` (+ `kinds`, `template`, `upload`)
-- `dashboard/summary|daily|progress|pipeline|manpower|costs/`
+- `dashboard/summary|daily|progress|pipeline|manpower|costs|regions/`
 
 ## Next phases
 

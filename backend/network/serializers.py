@@ -7,17 +7,34 @@ from .models import CORES, County, Hub, HubPlan, Institution, Region, Subcontrac
 
 
 class RegionSerializer(serializers.ModelSerializer):
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    hubs = serializers.IntegerField(read_only=True, default=None)
+    hubs_planned_km = serializers.SerializerMethodField()
+    hubs_institutions = serializers.IntegerField(read_only=True, default=None)
+    effective_target_km = serializers.SerializerMethodField()
+    effective_target_institutions = serializers.SerializerMethodField()
+
     class Meta:
         model = Region
-        fields = ("id", "name")
+        fields = ("id", "kind", "kind_label", "name", "target_km", "target_institutions", "hubs", "hubs_planned_km",
+                  "hubs_institutions", "effective_target_km", "effective_target_institutions")
+
+    def get_hubs_planned_km(self, obj):
+        return float(getattr(obj, "hubs_planned_km", None) or 0)
+
+    def get_effective_target_km(self, obj):
+        return float(obj.target_km) if obj.target_km is not None else self.get_hubs_planned_km(obj)
+
+    def get_effective_target_institutions(self, obj):
+        if obj.target_institutions is not None:
+            return obj.target_institutions
+        return getattr(obj, "hubs_institutions", None) or 0
 
 
 class CountySerializer(serializers.ModelSerializer):
-    region_name = serializers.CharField(source="region.name", read_only=True)
-
     class Meta:
         model = County
-        fields = ("id", "name", "region", "region_name")
+        fields = ("id", "name")
 
 
 class SubcontractorSerializer(CostFieldsMixin, serializers.ModelSerializer):
@@ -39,8 +56,8 @@ class HubPlanSerializer(serializers.ModelSerializer):
 
 class HubSerializer(serializers.ModelSerializer):
     county_name = serializers.CharField(source="county.name", read_only=True)
-    region = serializers.IntegerField(source="county.region_id", read_only=True)
-    region_name = serializers.CharField(source="county.region.name", read_only=True)
+    admin_region_name = serializers.CharField(source="admin_region.name", read_only=True, default=None)
+    kplc_region_name = serializers.CharField(source="kplc_region.name", read_only=True, default=None)
     subcontractor_name = serializers.CharField(source="subcontractor.name", read_only=True, default=None)
     supervisor_name = serializers.SerializerMethodField()
     plans = HubPlanSerializer(many=True, required=False)
@@ -51,7 +68,8 @@ class HubSerializer(serializers.ModelSerializer):
     class Meta:
         model = Hub
         fields = (
-            "id", "code", "name", "county", "county_name", "region", "region_name",
+            "id", "code", "name", "county", "county_name", "admin_region", "admin_region_name",
+            "kplc_region", "kplc_region_name",
             "subcontractor", "subcontractor_name", "supervisor", "supervisor_name",
             "latitude", "longitude", "start_date", "target_date", "notes", "plans",
             "institutions_total", "institutions_connected", "summary",
@@ -63,6 +81,13 @@ class HubSerializer(serializers.ModelSerializer):
     def get_summary(self, obj):
         summaries = self.context.get("summaries") or {}
         return summaries.get(obj.id)
+
+    def validate(self, attrs):
+        for field, kind in (("admin_region", "admin"), ("kplc_region", "kplc")):
+            region = attrs.get(field)
+            if region is not None and region.kind != kind:
+                raise serializers.ValidationError({field: f"Choose a {'ICTA administrative' if kind == 'admin' else 'KPLC'} region."})
+        return attrs
 
     def validate_plans(self, plans):
         cores = [p["core"] for p in plans]

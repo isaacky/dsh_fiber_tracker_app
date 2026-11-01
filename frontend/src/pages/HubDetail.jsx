@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api, useApi } from '../api.js';
+import { api, useApi, usePaged } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
 import { coreColor } from '../components/chartTheme.js';
 import {
-  coreLabel, Empty, ErrorBox, fmt, Kpi, Loading, Modal, money, Pill, Select, shortDate, toast,
+  coreLabel, Empty, ErrorBox, fmt, Kpi, Loading, Modal, money, notifyError, Pager, Pill, Select, shortDate, toast,
 } from '../components/ui.jsx';
 import { EquipmentTable } from './Equipment.jsx';
 import { HubForm } from './Hubs.jsx';
@@ -29,9 +29,9 @@ function InstitutionForm({ hub, onClose, onSaved }) {
   const save = async () => {
     try {
       await api('/institutions/', { method: 'POST', body: { ...f, hub: hub.id, latitude: f.latitude || null, longitude: f.longitude || null } });
-      toast('Institution added');
+      toast(`${f.name} added to ${hub.name}`);
       onSaved();
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); notifyError(e); }
   };
   return (
     <Modal title={`Add institution to ${hub.name}`} onClose={onClose}
@@ -52,7 +52,7 @@ function InvoicePreview({ hub, onClose, onDone }) {
   const preview = useApi('/invoices/preview/', { hub: hub.id });
   const [err, setErr] = useState('');
   const generate = async () => {
-    try { const inv = await api('/invoices/generate/', { method: 'POST', body: { hub: hub.id } }); toast(`Invoice ${inv.number} created`); onDone(inv); } catch (e) { setErr(e.message); }
+    try { const inv = await api('/invoices/generate/', { method: 'POST', body: { hub: hub.id } }); toast(`Invoice ${inv.number} created as a draft`); onDone(inv); } catch (e) { setErr(e.message); notifyError(e); }
   };
   const c = preview.data;
   return (
@@ -85,10 +85,10 @@ export default function HubDetail() {
   const [tab, setTab] = useState('overview');
   const [modal, setModal] = useState(null);
   const hub = useApi(`/hubs/${id}/`);
-  const insts = useApi(tab === 'inst' ? '/institutions/' : null, { hub: id, page_size: 2000 });
-  const logs = useApi(tab === 'logs' ? '/logs/' : null, { hub: id, page_size: 300 });
-  const eq = useApi(tab === 'equip' ? '/equipment/' : null, { hub: id, page_size: 2000 });
-  const insp = useApi(tab === 'insp' ? '/inspections/' : null, { hub: id, page_size: 200 });
+  const insts = usePaged(tab === 'inst' ? '/institutions/' : null, { hub: id }, 25);
+  const logs = usePaged(tab === 'logs' ? '/logs/' : null, { hub: id }, 25);
+  const eq = usePaged(tab === 'equip' ? '/equipment/' : null, { hub: id }, 25);
+  const insp = usePaged(tab === 'insp' ? '/inspections/' : null, { hub: id }, 25);
 
   if (hub.error) return <ErrorBox error={hub.error} />;
   if (!hub.data) return <Loading what="hub" />;
@@ -103,7 +103,8 @@ export default function HubDetail() {
       <div className="topbar">
         <div>
           <h1>{h.name}</h1>
-          <div className="sub"><span className="mono">{h.code}</span> · {h.county_name}, {h.region_name} · {h.subcontractor_name || 'No subcontractor'}{h.supervisor_name ? ` · Supervisor ${h.supervisor_name}` : ''}</div>
+          <div className="sub"><span className="mono">{h.code}</span> · {h.county_name} County · ICTA region: {h.admin_region_name || '—'} · KPLC region: {h.kplc_region_name || '—'}</div>
+          <div className="sub">{h.subcontractor_name || 'No subcontractor'}{h.supervisor_name ? ` · Supervisor ${h.supervisor_name}` : ''}</div>
         </div>
         <div className="row"><Pill status={s.status}>{s.status_label}</Pill>{hasRole(user, 'pm') && <button className="btn" onClick={() => setModal('edit')}>Edit hub</button>}</div>
       </div>
@@ -160,17 +161,18 @@ export default function HubDetail() {
           {!insts.data ? <Loading /> : (
             <div className="tablewrap"><table>
               <thead><tr><th>Institution</th><th>Category</th><th>Contact</th><th>Connected</th></tr></thead>
-              <tbody>{(insts.data.results || []).map((i) => (
+              <tbody>{insts.rows.map((i) => (
                 <tr key={i.id}><td>{i.name}</td><td>{i.category_label}</td><td className="small">{i.contact_person} {i.phone}</td>
                   <td>{i.connected ? <Pill status="passed">Connected {i.connected_on ? shortDate(i.connected_on) : ''}</Pill> : <Pill status="">Not yet</Pill>}</td></tr>
               ))}</tbody>
             </table></div>
           )}
+          <Pager {...insts.pager} />
         </>
       )}
-      {tab === 'logs' && (logs.data ? <LogTable rows={logs.data.results} onChanged={() => { logs.reload(); hub.reload(); }} /> : <Loading />)}
-      {tab === 'equip' && (eq.data ? <EquipmentTable rows={eq.data.results} onChanged={eq.reload} /> : <Loading />)}
-      {tab === 'insp' && (insp.data ? <InspectionTable rows={insp.data.results} /> : <Loading />)}
+      {tab === 'logs' && (logs.data ? <><LogTable rows={logs.rows} onChanged={() => { logs.reload(); hub.reload(); }} /><Pager {...logs.pager} /></> : <Loading />)}
+      {tab === 'equip' && (eq.data ? <><EquipmentTable rows={eq.rows} onChanged={eq.reload} /><Pager {...eq.pager} /></> : <Loading />)}
+      {tab === 'insp' && (insp.data ? <><InspectionTable rows={insp.rows} /><Pager {...insp.pager} /></> : <Loading />)}
 
       {modal === 'edit' && <HubForm hub={h} onClose={() => setModal(null)} onSaved={() => { setModal(null); hub.reload(); }} />}
       {modal === 'inst' && <InstitutionForm hub={h} onClose={() => setModal(null)} onSaved={() => { setModal(null); reloadAll(); }} />}

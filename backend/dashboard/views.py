@@ -1,4 +1,4 @@
-"""Aggregates for the dashboards. All endpoints accept ?region=&county=&subcontractor= filters
+"""Aggregates for the dashboards. All endpoints accept ?admin_region=&kplc_region=&county=&subcontractor= filters
 and are automatically limited to the hubs the user may see."""
 from collections import defaultdict
 from datetime import timedelta
@@ -23,8 +23,10 @@ ZERO = Decimal(0)
 def scoped_hubs(request):
     qs = hubs_for(request.user)
     p = request.query_params
-    if p.get("region"):
-        qs = qs.filter(county__region_id=p["region"])
+    if p.get("admin_region"):
+        qs = qs.filter(admin_region_id=p["admin_region"])
+    if p.get("kplc_region"):
+        qs = qs.filter(kplc_region_id=p["kplc_region"])
     if p.get("county"):
         qs = qs.filter(county_id=p["county"])
     if p.get("subcontractor"):
@@ -125,11 +127,11 @@ class DailyView(APIView):
 
 
 class ProgressView(APIView):
-    """Planned vs built km grouped by ?group=region|county|subcontractor|core."""
+    """Planned vs built km grouped by ?group=admin_region|kplc_region|county|subcontractor|core."""
 
     def get(self, request):
-        group = request.query_params.get("group", "region")
-        hubs = list(scoped_hubs(request).select_related("county__region", "subcontractor"))
+        group = request.query_params.get("group", "admin_region")
+        hubs = list(scoped_hubs(request).select_related("county", "admin_region", "kplc_region", "subcontractor"))
         ids = [h.id for h in hubs]
         planned, built = planned_map(ids), built_map(ids)
         rows = defaultdict(lambda: {"planned_km": 0.0, "built_km": 0.0, "hubs": 0})
@@ -146,7 +148,9 @@ class ProgressView(APIView):
             elif group == "subcontractor":
                 key = (h.subcontractor_id, h.subcontractor.name if h.subcontractor else "Unassigned")
             else:
-                key = (h.county.region_id, h.county.region.name)
+                field = "kplc_region" if group == "kplc_region" else "admin_region"
+                reg = getattr(h, field)
+                key = (reg.id, reg.name) if reg else (None, "Unassigned")
             r = rows[key]
             r["hubs"] += 1
             r["planned_km"] += float(sum(p.values(), ZERO))
@@ -157,10 +161,11 @@ class ProgressView(APIView):
                         "pct": round(r["built_km"] / r["planned_km"] * 100, 1) if r["planned_km"] else 0})
         if group == "core":
             out.sort(key=lambda x: -x["id"])
-        elif group == "region":
+        elif group in ("admin_region", "kplc_region"):
             # include regions without hubs so the chart is stable
             seen = {r["id"] for r in out}
-            for reg in Region.objects.exclude(id__in=seen):
+            kind = "kplc" if group == "kplc_region" else "admin"
+            for reg in Region.objects.filter(kind=kind).exclude(id__in=seen):
                 out.append({"id": reg.id, "label": reg.name, "planned_km": 0, "built_km": 0, "hubs": 0, "pct": 0})
             out.sort(key=lambda x: x["label"])
         else:
@@ -241,3 +246,74 @@ class CostsView(APIView):
                          "cost_per_km": round((m + labour) / s["built_km"], 0) if s["built_km"] else None})
         rows.sort(key=lambda r: -r["total_cost"])
         return Response(rows)
+
+
+class RegionStatsView(APIView):
+    """Statistics per region (?kind=admin|kplc) for the ICTA and PM dashboards.
+
+    Target = the region's own target if set, otherwise the sum of its hubs' design km
+    (institutions likewise).
+    """
+
+    read_roles = ("pm", "icta", "finance")
+
+    def get(self, request):
+        kind = "kplc" if request.query_params.get("kind") == "kplc" else "admin"
+        field = "kplc_region" if kind == "kplc" else "admin_region"
+        hubs = list(scoped_hubs(request).select_related(field))
+        ids = [h.id for h in hubs]
+        summaries = hub_summaries(ids)
+        today = timezone.localdate()
+        week = dict(DailyLog.objects.filter(hub_id__in=ids, activity__in=BUILD_ACTIVITIES, date__gt=today - timedelta(days=7))
+                    .exclude(status=LogStatus.REJECTED).values(f"hub__{field}").annotate(k=Sum("km"))
+                    .values_list(f"hub__{field}", "k"))
+        inst = {r[f"hub__{field}"]: r for r in Institution.objects.filter(hub_id__in=ids).values(f"hub__{field}")
+                .annotate(total=Count("id"), connected=Count("id", filter=Q(connected=True)))}
+        show_money = role_of(request.user) in (Role.PM, Role.FINANCE, Role.ICTA)
+        invoiced = {}
+        if show_money:
+            invs = Invoice.objects.filter(hub_id__in=ids).exclude(status__in=[InvoiceStatus.REJECTED, InvoiceStatus.DRAFT])
+            invoiced = {r[f"hub__{field}"]: r for r in invs.values(f"hub__{field}").annotate(
+                total=Sum("total"), paid=Sum("total", filter=Q(status=InvoiceStatus.PAID)))}
+
+        regions = {r.id: r for r in Region.objects.filter(kind=kind)}
+        rows = {rid: {"id": rid, "name": r.name, "target_km_set": r.target_km is not None,
+                      "target_institutions_set": r.target_institutions is not None} for rid, r in regions.items()}
+        acc = defaultdict(lambda: {"hubs": 0, "planned_km": 0.0, "built_km": 0.0, "commissioned": 0, "awaiting_inspection": 0,
+                                   **{s: 0 for s in HubStatus.ORDER}})
+        done = {HubStatus.COMMISSIONED, HubStatus.INVOICED, HubStatus.PAID}
+        for h in hubs:
+            s = summaries[h.id]
+            a = acc[getattr(h, f"{field}_id")]
+            a["hubs"] += 1
+            a["planned_km"] += s["planned_km"]
+            a["built_km"] += s["planned_km"] * s["progress"]  # capped at design per core
+            a["commissioned"] += s["status"] in done
+            a["awaiting_inspection"] += s["status"] in (HubStatus.BUILT, HubStatus.PRE_COMMISSIONED)
+            a[s["status"]] += 1
+        out = []
+        for rid in list(regions) + ([None] if None in acc else []):
+            a = acc.get(rid) or acc.default_factory()
+            reg = regions.get(rid)
+            i = inst.get(rid, {})
+            target_km = float(reg.target_km) if reg and reg.target_km is not None else a["planned_km"]
+            target_inst = reg.target_institutions if reg and reg.target_institutions is not None else i.get("total", 0)
+            row = {
+                **(rows.get(rid) or {"id": None, "name": "No region assigned", "target_km_set": False,
+                                     "target_institutions_set": False}),
+                "hubs": a["hubs"], "planned_km": round(a["planned_km"], 2), "built_km": round(a["built_km"], 2),
+                "target_km": round(target_km, 2),
+                "pct_of_target": round(a["built_km"] / target_km * 100, 1) if target_km else 0,
+                "km_last_7_days": float(week.get(rid) or 0),
+                "institutions_total": i.get("total", 0), "institutions_connected": i.get("connected", 0),
+                "target_institutions": target_inst,
+                "pct_institutions": round(i.get("connected", 0) / target_inst * 100, 1) if target_inst else 0,
+                "hubs_commissioned": a["commissioned"], "hubs_awaiting_inspection": a["awaiting_inspection"],
+                "status_counts": {k: a[k] for k in HubStatus.ORDER},
+            }
+            if show_money:
+                v = invoiced.get(rid, {})
+                row["invoiced"] = float(v.get("total") or 0)
+                row["paid"] = float(v.get("paid") or 0)
+            out.append(row)
+        return Response(out)

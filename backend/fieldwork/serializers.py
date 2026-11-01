@@ -67,7 +67,7 @@ class DailyLogSerializer(serializers.ModelSerializer):
         model = DailyLog
         fields = (
             "id", "date", "hub", "hub_code", "hub_name", "subcontractor_name", "activity", "activity_label",
-            "core", "method", "km", "casuals", "staff", "notes", "latitude", "longitude", "materials",
+            "core", "km", "casuals", "staff", "notes", "latitude", "longitude", "materials",
             "status", "status_label", "created_by", "created_by_name", "created_at",
             "reviewed_by", "reviewed_by_name", "reviewed_at", "review_note",
         )

@@ -7,11 +7,31 @@ CORES = (96, 48, 24, 12, 2)
 CORE_CHOICES = [(c, "2-core drop" if c == 2 else f"{c}-core") for c in CORES]
 
 
+class RegionKind(models.TextChoices):
+    ADMIN = "admin", "ICTA administrative region"
+    KPLC = "kplc", "KPLC region"
+
+
 class Region(models.Model):
-    name = models.CharField(max_length=60, unique=True)
+    """A hub belongs to one ICTA administrative region and one KPLC region.
+
+    The two groupings differ: e.g. Kasarani hub is in ICTA's "Nairobi & Central"
+    region but in KPLC's "Nairobi" region.
+    """
+
+    kind = models.CharField(max_length=10, choices=RegionKind.choices, default=RegionKind.ADMIN)
+    name = models.CharField(max_length=80)
+    target_km = models.DecimalField(
+        max_digits=10, decimal_places=1, null=True, blank=True,
+        help_text="Leave blank to use the sum of design km of the region's hubs.",
+    )
+    target_institutions = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Leave blank to use the number of institutions on the region's hubs."
+    )
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["kind", "name"]
+        unique_together = ("kind", "name")
 
     def __str__(self):
         return self.name
@@ -19,7 +39,6 @@ class Region(models.Model):
 
 class County(models.Model):
     name = models.CharField(max_length=60, unique=True)
-    region = models.ForeignKey(Region, on_delete=models.PROTECT, related_name="counties")
 
     class Meta:
         ordering = ["name"]
@@ -52,6 +71,14 @@ class Hub(models.Model):
     code = models.CharField(max_length=40, unique=True)
     name = models.CharField(max_length=150)
     county = models.ForeignKey(County, on_delete=models.PROTECT, related_name="hubs")
+    admin_region = models.ForeignKey(
+        Region, null=True, blank=True, on_delete=models.SET_NULL, related_name="admin_hubs",
+        limit_choices_to={"kind": RegionKind.ADMIN}, verbose_name="ICTA administrative region",
+    )
+    kplc_region = models.ForeignKey(
+        Region, null=True, blank=True, on_delete=models.SET_NULL, related_name="kplc_hubs",
+        limit_choices_to={"kind": RegionKind.KPLC}, verbose_name="KPLC region",
+    )
     subcontractor = models.ForeignKey(
         Subcontractor, null=True, blank=True, on_delete=models.SET_NULL, related_name="hubs"
     )

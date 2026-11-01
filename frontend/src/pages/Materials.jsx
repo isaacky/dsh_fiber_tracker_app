@@ -1,20 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, useApi } from '../api.js';
+import { api, useApi, usePaged } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
-import { Empty, ErrorBox, fmt, Kpi, Loading, Modal, moneyShort, PageHead, Select, toast, today } from '../components/ui.jsx';
+import { Empty, ErrorBox, fmt, Kpi, Loading, Modal, moneyShort, notifyError, PageHead, Pager, SearchSelect, Select, toast, today, useClientPage } from '../components/ui.jsx';
+import { useHubOptions } from './Logs.jsx';
 
 function IssueForm({ onClose, onSaved }) {
   const mats = useApi('/materials/');
   const subs = useApi('/subcontractors/');
-  const hubs = useApi('/hubs/options_list/');
+  const hubOptions = useHubOptions();
+  const matOptions = useMemo(() => (mats.data || []).map((m) => ({ value: m.id, label: m.name, sub: `${m.code} · ${m.unit}` })), [mats.data]);
   const [f, setF] = useState({ date: today(), reference: '', material: '', quantity: '', subcontractor: '', hub: '', notes: '' });
   const [err, setErr] = useState('');
   const save = async () => {
     try {
       await api('/stock-issues/', { method: 'POST', body: { ...f, subcontractor: f.subcontractor || null, hub: f.hub || null } });
-      toast('Stock issue recorded'); onSaved();
-    } catch (e) { setErr(e.message); }
+      toast(`Stock issue ${f.reference} recorded`); onSaved();
+    } catch (e) { setErr(e.message); notifyError(e); }
   };
   return (
     <Modal title="Record stock issue" onClose={onClose}
@@ -23,10 +25,10 @@ function IssueForm({ onClose, onSaved }) {
       <div className="form">
         <label>Date<input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
         <label>SAP document / voucher no.<input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></label>
-        <label>Material<Select value={f.material} onChange={(v) => setF({ ...f, material: v })} placeholder="Choose…" options={(mats.data || []).map((m) => ({ value: m.id, label: `${m.code} ${m.name} (${m.unit})` }))} /></label>
+        <label>Material<SearchSelect value={f.material} onChange={(v) => setF({ ...f, material: v })} options={matOptions} placeholder="Type material or SAP number…" /></label>
         <label>Quantity<input type="number" min="0" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></label>
         <label>Issued to subcontractor<Select value={f.subcontractor} onChange={(v) => setF({ ...f, subcontractor: v })} placeholder="—" options={(subs.data || []).map((s) => ({ value: s.id, label: s.name }))} /></label>
-        <label>For hub (optional)<Select value={f.hub} onChange={(v) => setF({ ...f, hub: v })} placeholder="—" options={(hubs.data || []).map((h) => ({ value: h.id, label: h.name }))} /></label>
+        <label>For hub (optional)<SearchSelect value={f.hub} onChange={(v) => setF({ ...f, hub: v })} options={hubOptions} placeholder="Type hub name…" /></label>
       </div>
     </Modal>
   );
@@ -39,10 +41,11 @@ export default function Materials() {
   const isSub = user.effective_role === 'subcontractor';
   const subs = useApi(isSub ? null : '/subcontractors/');
   const ledger = useApi('/materials/ledger/', { subcontractor: sub });
-  const issues = useApi(hasRole(user, 'pm', 'finance', 'supervisor', 'subcontractor') ? '/stock-issues/' : null, { subcontractor: sub, page_size: 200 });
+  const issues = usePaged(hasRole(user, 'pm', 'finance', 'supervisor', 'subcontractor') ? '/stock-issues/' : null, { subcontractor: sub }, 25);
   const cost = user.can_see_costs;
   const rows = ledger.data || [];
   const low = rows.filter((r) => r.issued > 0 && r.balance / r.issued < 0.1);
+  const ledgerPage = useClientPage(rows, 25, sub);
 
   return (
     <>
@@ -67,7 +70,7 @@ export default function Materials() {
               <thead><tr><th>SAP no.</th><th>Material</th><th>Unit</th><th className="r">Issued</th><th className="r">Used</th><th className="r">Balance</th><th className="r">Used %</th>
                 {cost && <><th className="r">Unit cost</th><th className="r">Value used</th></>}</tr></thead>
               <tbody>
-                {rows.map((r) => (
+                {ledgerPage.rows.map((r) => (
                   <tr key={r.material}>
                     <td className="mono small">{r.code}</td><td>{r.name}</td><td>{r.unit}</td>
                     <td className="r num">{fmt(r.issued)}</td><td className="r num">{fmt(r.consumed)}</td>
@@ -79,22 +82,23 @@ export default function Materials() {
               </tbody>
             </table>
           </div>
+          <Pager {...ledgerPage.pager} />
           <p className="muted small">A negative balance means more was reported used than was issued — check the logs or a missing SAP issue.</p>
         </>
       )}
       {issues.data && (
         <>
-          <div className="section-title"><h2>Stock issues</h2><span className="muted small">{issues.data.count} issue lines</span></div>
-          {issues.data.results.length === 0 ? <Empty>No stock issues yet.</Empty> : (
-            <div className="tablewrap" style={{ maxHeight: 380 }}>
+          <div className="section-title"><h2>Stock issues</h2></div>
+          {issues.rows.length === 0 ? <Empty>No stock issues yet.</Empty> : (
+            <><div className="tablewrap">
               <table>
                 <thead><tr><th>Date</th><th>Reference</th><th>Material</th><th className="r">Quantity</th><th>Subcontractor</th><th>Hub</th><th>Source</th></tr></thead>
-                <tbody>{issues.data.results.map((i) => (
+                <tbody>{issues.rows.map((i) => (
                   <tr key={i.id}><td className="num small">{i.date}</td><td className="mono small">{i.reference}</td><td>{i.material_name}</td>
                     <td className="r num">{fmt(i.quantity)} {i.unit}</td><td>{i.subcontractor_name || '—'}</td><td className="mono small">{i.hub_code || '—'}</td><td className="small">{i.source}</td></tr>
                 ))}</tbody>
               </table>
-            </div>
+            </div><Pager {...issues.pager} /></>
           )}
         </>
       )}

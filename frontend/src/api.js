@@ -113,3 +113,31 @@ export function useApi(path, params) {
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { ...state, reload };
 }
+
+/**
+ * Server-side paginated list:  const logs = usePaged('/logs/', filters);
+ * -> { rows, count, loading, error, reload, pager }   (pass `pager` to <Pager {...pager} />)
+ * Page resets to 1 whenever the filters change.
+ */
+export function usePaged(path, params, initialSize = 50) {
+  const key = JSON.stringify(params || {});
+  const [state, setState] = useState({ key, page: 1 });
+  const [pageSize, setPageSize] = useState(initialSize);
+  const page = state.key === key ? state.page : 1;
+  const res = useApi(path, path ? { ...params, page, page_size: pageSize } : null);
+  const count = res.data?.count ?? 0;
+  // If rows were removed and the page is now past the end, step back.
+  useEffect(() => {
+    if (res.error?.status === 404 && page > 1) setState({ key, page: 1 });
+  }, [res.error, page, key]);
+  return {
+    ...res,
+    rows: res.data?.results || [],
+    count,
+    pager: {
+      page, pageSize, count,
+      onPage: (p) => setState({ key, page: p }),
+      onPageSize: (n) => { setPageSize(n); setState({ key, page: 1 }); },
+    },
+  };
+}

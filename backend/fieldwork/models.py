@@ -18,11 +18,6 @@ class Activity(models.TextChoices):
 BUILD_ACTIVITIES = (Activity.CABLE_INSTALLATION, Activity.AERIAL_STRINGING)
 
 
-class Method(models.TextChoices):
-    UNDERGROUND = "underground", "Underground"
-    AERIAL = "aerial", "Aerial"
-
-
 class LogStatus(models.TextChoices):
     SUBMITTED = "submitted", "Awaiting approval"
     APPROVED = "approved", "Approved"
@@ -93,7 +88,6 @@ class DailyLog(models.Model):
     hub = models.ForeignKey("network.Hub", on_delete=models.PROTECT, related_name="logs")
     activity = models.CharField(max_length=30, choices=Activity.choices)
     core = models.PositiveSmallIntegerField(choices=CORE_CHOICES, null=True, blank=True)
-    method = models.CharField(max_length=15, choices=Method.choices, default=Method.UNDERGROUND)
     km = models.DecimalField(max_digits=8, decimal_places=3, default=0)
     casuals = models.PositiveIntegerField(default=0)
     staff = models.PositiveIntegerField(default=0, help_text="Skilled / subcontractor staff on site")

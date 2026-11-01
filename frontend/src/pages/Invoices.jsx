@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, useApi } from '../api.js';
+import { api, useApi, usePaged } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
-import { Empty, ErrorBox, fmt, Kpi, Loading, Modal, money, moneyShort, PageHead, Pill, Select, toast } from '../components/ui.jsx';
+import { ask, confirmDialog, Empty, ErrorBox, fmt, Kpi, Loading, Modal, money, moneyShort, notifyError, PageHead, Pager, Pill, Select, toast, useClientPage } from '../components/ui.jsx';
 
 export function InvoiceView({ id, onClose, onChanged }) {
   const { user } = useAuth();
@@ -12,18 +12,21 @@ export function InvoiceView({ id, onClose, onChanged }) {
   const v = inv.data;
   const S = settings.data;
 
+  const MSG = { submit: ['Invoice submitted to ICTA', 'success'], approve: ['Invoice approved', 'success'], reject: ['Invoice rejected — the hub can be re-invoiced', 'warn'], mark_paid: ['Invoice marked as paid', 'success'] };
   const act = async (action, body) => {
     setErr('');
-    try { await api(`/invoices/${id}/${action}/`, { method: 'POST', body }); toast('Invoice updated'); inv.reload(); onChanged?.(); } catch (e) { setErr(e.message); }
+    try { await api(`/invoices/${id}/${action}/`, { method: 'POST', body }); toast(...MSG[action]); inv.reload(); onChanged?.(); } catch (e) { setErr(e.message); notifyError(e); }
   };
-  const reject = () => { const reason = window.prompt('Reason for rejecting this invoice?'); if (reason) act('reject', { reason }); };
-  const pay = () => { const ref = window.prompt('Payment reference (EFT / cheque no.)'); if (ref) act('mark_paid', { payment_reference: ref }); };
+  const submit = async () => { if (await confirmDialog({ title: 'Submit to ICTA?', message: `${v.number} for ${money(v.total)} will be visible to ICTA for approval. It can no longer be changed.`, confirmText: 'Submit' })) act('submit'); };
+  const approve = async () => { if (await confirmDialog({ title: 'Approve invoice?', message: `Approve ${v.number} for ${money(v.total)}.`, confirmText: 'Approve' })) act('approve'); };
+  const reject = async () => { const reason = await ask({ title: 'Reject invoice', label: 'Reason for rejecting', required: true, multiline: true, confirmText: 'Reject', danger: true }); if (reason) act('reject', { reason }); };
+  const pay = async () => { const ref = await ask({ title: 'Record payment', label: 'Payment reference (EFT / cheque no.)', required: true, confirmText: 'Mark paid' }); if (ref) act('mark_paid', { payment_reference: ref }); };
 
   const buttons = v && (
     <>
       <span className="error" style={{ marginRight: 'auto' }}>{err}</span>
-      {v.status === 'draft' && hasRole(user, 'pm', 'finance') && <button className="btn pri" onClick={() => act('submit')}>Submit to ICTA</button>}
-      {v.status === 'submitted' && hasRole(user, 'icta', 'pm') && <><button className="btn danger" onClick={reject}>Reject</button><button className="btn pri" onClick={() => act('approve')}>Approve</button></>}
+      {v.status === 'draft' && hasRole(user, 'pm', 'finance') && <button className="btn pri" onClick={submit}>Submit to ICTA</button>}
+      {v.status === 'submitted' && hasRole(user, 'icta', 'pm') && <><button className="btn danger" onClick={reject}>Reject</button><button className="btn pri" onClick={approve}>Approve</button></>}
       {v.status === 'approved' && hasRole(user, 'pm', 'finance') && <button className="btn pri" onClick={pay}>Mark paid</button>}
       <button className="btn" onClick={() => window.print()}>Print / save PDF</button>
       <button className="btn" onClick={onClose}>Close</button>
@@ -75,7 +78,7 @@ export default function Invoices() {
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(null);
   const ready = useApi('/invoices/ready/');
-  const list = useApi('/invoices/', { status, page_size: 500 });
+  const list = usePaged('/invoices/', { status }, 25);
   const all = useApi('/invoices/', { page_size: 2000 });
   const canGen = hasRole(user, 'pm', 'finance');
   const invs = all.data?.results || [];
@@ -83,9 +86,10 @@ export default function Invoices() {
   const count = (s) => invs.filter((i) => i.status === s).length;
 
   const generate = async (hub) => {
-    try { const inv = await api('/invoices/generate/', { method: 'POST', body: { hub } }); toast(`Invoice ${inv.number} created`); ready.reload(); list.reload(); all.reload(); setOpen(inv.id); } catch (e) { toast(e.message); }
+    try { const inv = await api('/invoices/generate/', { method: 'POST', body: { hub } }); toast(`Invoice ${inv.number} created as a draft`); ready.reload(); list.reload(); all.reload(); setOpen(inv.id); } catch (e) { notifyError(e); }
   };
   const refresh = () => { list.reload(); all.reload(); ready.reload(); };
+  const readyPage = useClientPage(ready.data, 25);
 
   return (
     <>
@@ -104,7 +108,7 @@ export default function Invoices() {
         <div className="tablewrap">
           <table>
             <thead><tr><th>Hub</th><th>County</th><th className="r">Built km</th><th className="r">Estimated total</th><th>Checks</th><th /></tr></thead>
-            <tbody>{ready.data.map((r) => (
+            <tbody>{readyPage.rows.map((r) => (
               <tr key={r.hub}>
                 <td><Link to={`/hubs/${r.hub}`}>{r.name}</Link> <span className="mono muted small">{r.code}</span></td><td>{r.county}</td>
                 <td className="r num">{fmt(r.built_km, 1)}</td><td className="r num">{money(r.estimated_total)}</td>
@@ -115,16 +119,17 @@ export default function Invoices() {
           </table>
         </div>
       )}
+      <Pager {...readyPage.pager} />
 
       <div className="section-title">
         <h2>All invoices</h2>
         <Select value={status} onChange={setStatus} placeholder="Any status" options={[['draft', 'Draft'], ['submitted', 'Submitted'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['paid', 'Paid']].map(([v, l]) => ({ value: v, label: l }))} />
       </div>
-      {!list.data ? <Loading /> : list.data.results.length === 0 ? <Empty>No invoices.</Empty> : (
+      {!list.data ? <Loading /> : list.rows.length === 0 ? <Empty>No invoices.</Empty> : (<>
         <div className="tablewrap">
           <table>
             <thead><tr><th>Number</th><th>Date</th><th>Hub</th><th className="r">Total incl. VAT</th><th>Status</th><th /></tr></thead>
-            <tbody>{list.data.results.map((i) => (
+            <tbody>{list.rows.map((i) => (
               <tr key={i.id}>
                 <td className="mono small">{i.number}</td><td className="num small">{i.date}</td>
                 <td><Link to={`/hubs/${i.hub}`}>{i.hub_name}</Link></td>
@@ -134,7 +139,8 @@ export default function Invoices() {
             ))}</tbody>
           </table>
         </div>
-      )}
+        <Pager {...list.pager} />
+      </>)}
       {open && <InvoiceView id={open} onClose={() => setOpen(null)} onChanged={refresh} />}
     </>
   );

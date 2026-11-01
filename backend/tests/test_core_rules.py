@@ -205,5 +205,71 @@ def test_seed_demo_runs():
     assert r.status_code == 200 and r.data["built_km"] > 0
     for url in ("/api/dashboard/daily/", "/api/dashboard/progress/?group=subcontractor", "/api/dashboard/pipeline/",
                 "/api/dashboard/manpower/", "/api/dashboard/costs/", "/api/materials/ledger/", "/api/hubs/",
-                "/api/logs/", "/api/equipment/summary/", "/api/inspections/queue/", "/api/invoices/ready/"):
+                "/api/logs/", "/api/equipment/summary/", "/api/inspections/queue/", "/api/invoices/ready/",
+                "/api/dashboard/regions/?kind=admin", "/api/dashboard/regions/?kind=kplc", "/api/hubs/map/",
+                "/api/regions/?kind=kplc", "/api/dashboard/progress/?group=kplc_region"):
         assert client(pm).get(url).status_code == 200, url
+
+
+def test_nobody_reviews_their_own_log(base):
+    sup = base["users"]["supervisor"]
+    base["hub"].supervisor = sup
+    base["hub"].save()
+    own = build(base["hub"], 48, 1, approved=False, user=sup)
+    r = client(sup).post(f"/api/logs/{own.id}/approve/")
+    assert r.status_code == 403
+    r = client(sup).post("/api/logs/bulk_approve/", {"ids": [own.id]}, format="json")
+    assert r.data == {"approved": 0, "skipped_own": 1}
+    theirs = build(base["hub"], 48, 1, approved=False, user=base["users"]["subcontractor"])
+    assert client(sup).post(f"/api/logs/{theirs.id}/approve/").status_code == 200
+    # detail view says whether the viewer may review
+    assert client(sup).get(f"/api/logs/{own.id}/").data["can_review"] is False
+
+
+def test_password_reset_by_email(base):
+    from django.core import mail
+
+    user = base["users"]["finance"]
+    user.email = "finance@example.com"
+    user.save()
+    anon = APIClient()
+    r = anon.post("/api/auth/password/forgot/", {"email": "FINANCE@example.com"}, format="json")
+    assert r.status_code == 200 and len(mail.outbox) == 1
+    # unknown address gets the same answer and no email
+    assert anon.post("/api/auth/password/forgot/", {"email": "nobody@example.com"}, format="json").status_code == 200
+    assert len(mail.outbox) == 1
+    link = [w for w in mail.outbox[0].body.split() if "reset-password?" in w][0]
+    q = dict(part.split("=", 1) for part in link.split("?", 1)[1].split("&"))
+    assert anon.post("/api/auth/password/reset/", {**q, "password": "short"}, format="json").status_code == 400
+    assert anon.post("/api/auth/password/reset/", {**q, "password": "New-strong-pass-2026"}, format="json").status_code == 200
+    user.refresh_from_db()
+    assert user.check_password("New-strong-pass-2026")
+    # link is single-use
+    assert anon.post("/api/auth/password/reset/", {**q, "password": "Another-pass-2026"}, format="json").status_code == 400
+    # change password while signed in
+    c = client(user)
+    assert c.post("/api/auth/password/change/", {"old_password": "wrong", "new_password": "Xx-2026-pass"}, format="json").status_code == 400
+    assert c.post("/api/auth/password/change/", {"old_password": "New-strong-pass-2026", "new_password": "Xx-2026-pass-ok"},
+                  format="json").status_code == 200
+
+
+def test_regions_and_targets(base):
+    from network.models import Region
+
+    hub = base["hub"]
+    admin = Region.objects.get(kind="admin", name="Rift Valley")
+    kplc = Region.objects.get(kind="kplc", name="Central Rift")
+    pm = client(base["users"]["pm"])
+    # a KPLC region cannot be used as the administrative region
+    r = pm.patch(f"/api/hubs/{hub.id}/", {"admin_region": kplc.id}, format="json")
+    assert r.status_code == 400
+    assert pm.patch(f"/api/hubs/{hub.id}/", {"admin_region": admin.id, "kplc_region": kplc.id}, format="json").status_code == 200
+    rows = {r["name"]: r for r in pm.get("/api/regions/?kind=admin").data}
+    assert rows["Rift Valley"]["effective_target_km"] == 12.0  # no target set -> sum of hub design km
+    pm.patch(f"/api/regions/{admin.id}/", {"target_km": "500"}, format="json")
+    rows = {r["name"]: r for r in pm.get("/api/regions/?kind=admin").data}
+    assert rows["Rift Valley"]["effective_target_km"] == 500.0
+    build(hub, 48, 5)
+    stats = {r["name"]: r for r in pm.get("/api/dashboard/regions/?kind=admin").data}
+    assert stats["Rift Valley"]["built_km"] == 5.0 and stats["Rift Valley"]["pct_of_target"] == 1.0
+    assert client(base["users"]["subcontractor"]).get("/api/dashboard/regions/").status_code == 403

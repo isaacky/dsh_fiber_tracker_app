@@ -3,7 +3,7 @@ import { useApi } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import Chart from '../components/Chart.jsx';
 import { axisStyle, base, theme } from '../components/chartTheme.js';
-import { ErrorBox, fmt, Kpi, Loading, moneyShort, PageHead, Select, shortDate } from '../components/ui.jsx';
+import { ErrorBox, fmt, Kpi, Loading, moneyShort, PageHead, Pager, Select, shortDate, useClientPage } from '../components/ui.jsx';
 
 export default function Manpower() {
   const { user } = useAuth();
@@ -32,6 +32,7 @@ export default function Manpower() {
   }, [daily.data, t]);
 
   const r = rows.data || [];
+  const pg = useClientPage(r, 25);
   const tot = (k) => r.reduce((s, x) => s + (x[k] || 0), 0);
   return (
     <>
@@ -56,7 +57,7 @@ export default function Manpower() {
         <div className="tablewrap">
           <table>
             <thead><tr><th>Subcontractor</th><th>Contact</th><th className="r">Working days</th><th className="r">Casual man-days</th><th className="r">Staff man-days</th><th className="r">km built</th><th className="r">Man-days / km</th>{cost && <th className="r">Labour cost</th>}</tr></thead>
-            <tbody>{r.map((x) => (
+            <tbody>{pg.rows.map((x) => (
               <tr key={x.subcontractor}>
                 <td>{x.name}</td><td className="small">{x.contact}<div className="muted mono">{x.phone}</div></td>
                 <td className="r num">{x.working_days}</td><td className="r num">{fmt(x.casual_days)}</td><td className="r num">{fmt(x.staff_days)}</td>
@@ -67,6 +68,7 @@ export default function Manpower() {
           </table>
         </div>
       )}
+      <Pager {...pg.pager} />
     </>
   );
 }

@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from fieldwork.models import Material, MaterialCategory, Source, StockIssue
-from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Subcontractor
+from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Region, Subcontractor
 
 from .models import ImportBatch, ImportKind
 
@@ -32,11 +32,12 @@ TEMPLATES = {
         "help": "date as YYYY-MM-DD or DD/MM/YYYY. subcontractor = exact name. hub_code optional.",
     },
     "hubs": {
-        "columns": ["code", "name", "county", "subcontractor", "latitude", "longitude",
+        "columns": ["code", "name", "county", "admin_region", "kplc_region", "subcontractor", "latitude", "longitude",
                     "planned_96", "planned_48", "planned_24", "planned_12", "planned_2"],
-        "example": ["HUB-NAK-01", "Naivasha Hub", "Nakuru", "Rift Telecom Builders", "-0.7167", "36.4333",
-                    "40", "55", "20", "12", "6.5"],
-        "help": "planned_* are design kilometres per core count. Existing hub codes are updated.",
+        "example": ["HUB-NAK-01", "Naivasha Hub", "Nakuru", "Rift Valley", "Central Rift", "Rift Telecom Builders",
+                    "-0.7167", "36.4333", "40", "55", "20", "12", "6.5"],
+        "help": "admin_region = ICTA administrative region, kplc_region = KPLC region (names as set up in Settings). "
+                "planned_* are design kilometres per core count. Existing hub codes are updated.",
     },
     "institutions": {
         "columns": ["hub_code", "name", "category", "latitude", "longitude", "contact_person", "phone"],
@@ -131,6 +132,16 @@ def import_stock_issue(row, source, batch):
     return created
 
 
+def _region(kind, name):
+    if not name:
+        return None
+    region = Region.objects.filter(kind=kind, name__iexact=name).first()
+    if not region:
+        label = "ICTA administrative" if kind == "admin" else "KPLC"
+        raise RowError(f"unknown {label} region '{name}' — add it in Settings first")
+    return region
+
+
 def import_hub(row, source):
     county = County.objects.filter(name__iexact=_req(row, "county")).first()
     if not county:
@@ -138,6 +149,8 @@ def import_hub(row, source):
     hub, created = Hub.objects.update_or_create(
         code=_req(row, "code"),
         defaults={"name": _req(row, "name"), "county": county,
+                  "admin_region": _region("admin", row.get("admin_region")),
+                  "kplc_region": _region("kplc", row.get("kplc_region")),
                   "subcontractor": _subcontractor(row.get("subcontractor")),
                   "latitude": _dec(row.get("latitude"), "latitude"),
                   "longitude": _dec(row.get("longitude"), "longitude")},

@@ -12,7 +12,7 @@ class LogMaterialInline(admin.TabularInline):
 @admin.register(DailyLog)
 class DailyLogAdmin(SimpleHistoryAdmin):
     list_display = ("date", "hub", "activity", "core", "km", "casuals", "staff", "status")
-    list_filter = ("status", "activity", "core", "hub__county__region")
+    list_filter = ("status", "activity", "core", "hub__admin_region")
     search_fields = ("hub__code", "hub__name")
     date_hierarchy = "date"
     inlines = [LogMaterialInline]
