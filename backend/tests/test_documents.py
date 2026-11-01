@@ -1,4 +1,5 @@
 """PDF invoices and inspection certificates."""
+import pytest
 from decimal import Decimal
 
 from attachments.models import Attachment
@@ -7,6 +8,8 @@ from network.models import Institution
 from tests.test_core_rules import TODAY, answer_all, base, build, client  # noqa: F401  (fixture)
 
 from documents.common import amount_in_words
+
+pytestmark = pytest.mark.django_db
 
 
 def _commission(hub, users):

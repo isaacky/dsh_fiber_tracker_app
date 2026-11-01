@@ -1,8 +1,11 @@
 """Scanning serial numbers: installs from the field app, lookups and swaps."""
+import pytest
 from fieldwork.models import Equipment
 from fieldwork.serials import clean_serial, serial_key
 from network.models import Institution
 from tests.test_core_rules import base, client  # noqa: F401  (fixture)
+
+pytestmark = pytest.mark.django_db
 
 
 def test_serial_forms():

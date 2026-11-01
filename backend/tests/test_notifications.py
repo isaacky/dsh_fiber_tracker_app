@@ -13,6 +13,8 @@ from notifications.models import Delivery, Notification
 from notifications.sms import normalise_phone
 from tests.test_core_rules import TODAY, answer_all, base, build, client  # noqa: F401  (fixture)
 
+pytestmark = pytest.mark.django_db
+
 
 @pytest.fixture(autouse=True)
 def _sync(settings):
