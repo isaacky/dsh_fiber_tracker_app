@@ -5,10 +5,16 @@ Built with Expo (React Native) in plain JavaScript. It talks to the same Django 
 ## What it does
 - **Works offline.** At sign-in, and on every sync, the app downloads your hubs, materials, checklists and maintenance jobs. Everything you record is saved on the phone first, in an *upload queue*, and sent automatically when there is signal. Sync runs every 2 minutes, when the app is opened, and when you tap **Sync now**.
 - **Daily build log:** hub (searchable), activity, core count, km, casuals and staff, and materials (suggested from the km, editable). GPS is taken automatically, and you can add photos.
+- **Install equipment with the camera** (PM, supervisors, subcontractors):
+  - Scan the barcode or QR on an ONU, OLT, WAC, AP or UPS label. Labels have several barcodes, so the app lists what it read, with the serial first and the MAC address and part number marked "not the serial". The crew taps the right one, or types it with **Type it instead**.
+  - The app then says whether the unit is in store (it will be marked installed), new (enter its type and model, with models used before offered as buttons), already installed, faulty, or booked to another hub.
+  - An ONU must be linked to its institution. GPS and an optional photo of the label are saved with the installation.
+  - Installations work offline. After saving, the form is ready for the next unit, so a crew can scan a whole hub in one go.
+  - GPON serials match however they are printed: `HWTC1A2B3C4D` and `48575443 1A2B3C4D` are the same unit.
 - **Approve build logs** (supervisors and PM). This needs signal. Nobody can approve their own log.
 - **Inspections on a tablet:** pre-commissioning and commissioning checklists with Pass / Fail / N/A buttons, a remark and photos per item, and on-screen signatures from the inspector and the ICTA witness.
 - **Maintenance jobs** (technicians, supervisors, subcontractors, NOC):
-  - Fault tickets: directions to the hub, en route, arrived (GPS and time recorded for the response target), service restored (with root cause), notes, materials used, equipment swaps by serial number, and photos.
+  - Fault tickets: directions to the hub, en route, arrived (GPS and time recorded for the response target), service restored (with root cause), notes, materials used, equipment swaps (scan the faulty unit and the new one), and photos.
   - Preventive visits: the checklist with photos. Any failed item creates a follow-up ticket.
 - **Safe retries:** every record carries an ID made on the phone, so a retry after a dropped connection never creates duplicates.
 - **Rejected items:** anything the server rejects (for example, an inspection on a hub that isn't fully built) appears under **Upload queue** with the reason. You can retry or delete it there.

@@ -164,18 +164,42 @@ class Equipment(models.Model):
     type = models.CharField(max_length=10, choices=EquipmentType.choices)
     model = models.CharField(max_length=120)
     serial = models.CharField(max_length=80, unique=True)
+    serial_key = models.CharField(max_length=80, db_index=True, editable=False, default="",
+                                  help_text="Serial in comparable form (see fieldwork/serials.py)")
     hub = models.ForeignKey("network.Hub", on_delete=models.PROTECT, related_name="equipment")
     institution = models.ForeignKey(
         "network.Institution", null=True, blank=True, on_delete=models.SET_NULL, related_name="equipment"
     )
     status = models.CharField(max_length=12, choices=EquipmentStatus.choices, default=EquipmentStatus.IN_STORE)
     installed_on = models.DateField(null=True, blank=True)
+    installed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True,
+                                   help_text="Where it was installed (phone GPS)")
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     notes = models.CharField(max_length=255, blank=True)
     history = HistoricalRecords()
 
     class Meta:
         ordering = ["hub", "type", "serial"]
         verbose_name_plural = "equipment"
+
+    def save(self, *args, **kwargs):
+        from .serials import clean_serial, serial_key
+
+        self.serial = clean_serial(self.serial)
+        self.serial_key = serial_key(self.serial)
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = list(set(kwargs["update_fields"]) | {"serial", "serial_key"})
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def find_serial(cls, raw):
+        """The unit with this serial, however it was scanned or typed (None if unknown)."""
+        from .serials import serial_key
+
+        key = serial_key(raw)
+        return cls.objects.filter(serial_key=key).first() if key else None
 
     def __str__(self):
         return f"{self.get_type_display()} {self.serial}"

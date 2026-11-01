@@ -63,6 +63,7 @@ export default function Home() {
         <Tile title="Record daily build" sub="km by core, materials, skilled/unskilled casuals and staff, GPS and photos" onPress={() => nav.push('log_form')} />
         <Tile title="My build logs" sub="What you recorded, and whether it was approved" onPress={() => nav.push('my_logs')} tone={C.info} />
       </>}
+      {can.install_equipment && <Tile title="Install equipment" sub="Scan ONU / OLT / WAC / AP serial numbers as they are installed" onPress={() => nav.push('install_equipment')} tone={C.good} />}
       {can.review_logs && <Tile title="Approve build logs" sub="Logs from crews awaiting your review (needs signal)" onPress={() => nav.push('approvals')} tone={C.warn} />}
       {can.inspect && <Tile title="Inspections" sub={`${queue.length} hub${queue.length === 1 ? '' : 's'} waiting for pre-commissioning or commissioning`} onPress={() => nav.push('inspections')} tone={C.info} />}
       {can.maintenance && <Tile title="My maintenance jobs" sub={`${tickets.length} open ticket${tickets.length === 1 ? '' : 's'} · ${visits.length} preventive visit${visits.length === 1 ? '' : 's'}${overdue ? ` (${overdue} overdue)` : ''}`} onPress={() => nav.push('jobs')} tone={tickets.some((t) => t.priority === 'p1') ? C.bad : C.accent} />}

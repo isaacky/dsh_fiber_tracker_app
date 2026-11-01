@@ -226,11 +226,35 @@ class EquipmentViewSet(viewsets.ModelViewSet):
     queryset = Equipment.objects.select_related("hub", "institution")
     serializer_class = EquipmentSerializer
     write_roles = ("pm", "supervisor", "subcontractor", "inspector")
+    action_roles = {"install": ("pm", "supervisor", "subcontractor"), "lookup": "*"}
     filterset_fields = ("type", "status", "hub", "institution")
     search_fields = ("serial", "model", "hub__name", "institution__name")
 
     def get_queryset(self):
-        return filter_by_hub_scope(self.request.user, super().get_queryset())
+        qs = filter_by_hub_scope(self.request.user, super().get_queryset())
+        q = self.request.query_params.get("serial")
+        if q:  # exact serial, however it was scanned or typed
+            from .serials import serial_key
+
+            qs = qs.filter(serial_key=serial_key(q))
+        return qs
+
+    @action(detail=False)
+    def lookup(self, request):
+        """After a scan: is this serial known, and where?"""
+        from .install import lookup
+
+        return Response(lookup(request.user, request.query_params.get("serial", "")))
+
+    @action(detail=False, methods=["post"])
+    def install(self, request):
+        """Record an installation from the field app (safe to send twice)."""
+        from .install import install
+
+        e, created = install(request.user, request.data)
+        data = self.get_serializer(e).data
+        data["created"] = created
+        return Response(data, status=201 if created else 200)
 
     def perform_update(self, serializer):
         obj = serializer.save()

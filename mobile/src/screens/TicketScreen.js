@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Modal, Text, View } from 'react-native';
 import PhotoStrip from '../components/PhotoStrip';
+import ScanModal from '../components/ScanModal';
+import { cleanSerial, serialKey } from '../serial';
 import { useApp } from '../context';
 import * as D from '../db';
 import { currentLocation } from '../media';
@@ -40,8 +42,26 @@ export default function TicketScreen({ id }) {
   }, [user.id, id]);
   useEffect(() => { loadPending(); }, [loadPending, data]);
 
-  const equipment = useMemo(() => (data.equipment || []).filter((e) => t && e.hub === t.hub && !['faulty', 'rma'].includes(e.status))
-    .map((e) => ({ value: e.id, label: `${e.type_label} ${e.serial}`, sub: `${e.model}${e.institution ? ` · ${e.institution}` : ' · hub site'}` })), [data.equipment, t]);
+  const units = useMemo(() => (data.equipment || []).filter((e) => t && e.hub === t.hub && typeof e.id === 'number' && !['faulty', 'rma'].includes(e.status)), [data.equipment, t]);
+  const [scan, setScan] = useState(null); // 'removed' | 'new'
+  const onScanned = (value) => {
+    const which = scan;
+    setScan(null);
+    if (which === 'removed') {
+      const hit = units.find((e) => (e.serial_key || serialKey(e.serial)) === serialKey(value));
+      if (hit) { setForm((x) => ({ ...x, removed: hit.id })); toast(`${hit.type_label} ${hit.serial} selected`); }
+      else Alert.alert('Not on this hub', `${value} is not registered on ${t.hub_name}. Choose the unit from the list, or ask the NOC to register it.`);
+    } else {
+      const old = units.find((e) => e.id === form.removed);
+      if (old && (old.serial_key || serialKey(old.serial)) === serialKey(value)) {
+        Alert.alert('Same unit', 'That is the faulty unit you are removing — scan the new one.');
+        return;
+      }
+      setForm((x) => ({ ...x, new_serial: cleanSerial(value) }));
+    }
+  };
+  const equipment = useMemo(() => units
+    .map((e) => ({ value: e.id, label: `${e.type_label} ${e.serial}`, sub: `${e.model}${e.institution ? ` · ${e.institution}` : ' · hub site'}` })), [units]);
   const mats = useMemo(() => data.materials.map((m) => ({ value: m.id, label: m.name, sub: `${m.code} · ${m.unit}` })), [data.materials]);
 
   if (!t) return <Screen title="Ticket" onBack={nav.pop}><Muted>This ticket is no longer in your list (it may have been closed or re-assigned).</Muted></Screen>;
@@ -163,21 +183,34 @@ export default function TicketScreen({ id }) {
         </Row>
       </Sheet>
       <Sheet visible={sheet === 'swap'} title="Swap equipment" onClose={() => setSheet(null)}>
-        <Field label="Faulty unit removed"><SearchPicker title="Unit removed" value={form.removed} options={equipment} onChange={(v) => setForm({ ...form, removed: v })} placeholder="Search serial…" /></Field>
-        <Field label="Serial of the new unit"><Input autoCapitalize="characters" value={form.new_serial || ''} onChangeText={(v) => setForm({ ...form, new_serial: v })} /></Field>
+        <Field label="Faulty unit removed">
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <View style={{ flex: 1 }}><SearchPicker title="Unit removed" value={form.removed} options={equipment} onChange={(v) => setForm({ ...form, removed: v })} placeholder="Search serial…" /></View>
+            <Button small title="📷 Scan" onPress={() => setScan('removed')} />
+          </Row>
+        </Field>
+        <Field label="Serial of the new unit">
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <View style={{ flex: 1 }}><Input autoCapitalize="characters" value={form.new_serial || ''} onChangeText={(v) => setForm({ ...form, new_serial: v })} /></View>
+            <Button small title="📷 Scan" onPress={() => setScan('new')} />
+          </Row>
+        </Field>
         <Field label="Model (only if it is a new unit)"><Input value={form.new_model || ''} onChangeText={(v) => setForm({ ...form, new_model: v })} /></Field>
         <Row style={{ justifyContent: 'flex-end' }}>
           <Button title="Cancel" onPress={() => setSheet(null)} />
           <Button kind="primary" title="Record swap" disabled={!form.removed || !(form.new_serial || '').trim()} onPress={async () => {
             setSheet(null);
             const old = data.equipment.find((e) => e.id === form.removed);
-            await send('ticket_swap', `/maintenance/tickets/${id}/swap/`, { removed: form.removed, new_serial: form.new_serial.trim(), new_model: (form.new_model || '').trim() }, `Swap ${old?.serial} → ${form.new_serial.trim()}`);
-            await D.patchBootstrap((d) => ({ ...d, equipment: d.equipment.map((e) => (e.id === form.removed ? { ...e, status: 'faulty' } : e)) }));
+            await send('ticket_swap', `/maintenance/tickets/${id}/swap/`, { removed: form.removed, new_serial: cleanSerial(form.new_serial), new_model: (form.new_model || '').trim() }, `Swap ${old?.serial} → ${cleanSerial(form.new_serial)}`);
+            await D.patchBootstrap((d) => ({ ...d, equipment: d.equipment.map((e) => (e.id === form.removed ? { ...e, status: 'faulty' } : e))
+              .map((e) => ((e.serial_key || serialKey(e.serial)) === serialKey(form.new_serial) ? { ...e, status: 'installed', institution: old?.institution } : e)) }));
             await reloadData();
             toast('Swap saved — the removed unit will be marked faulty');
           }} />
         </Row>
       </Sheet>
+      <ScanModal visible={!!scan} title={scan === 'removed' ? 'Scan the faulty unit' : 'Scan the new unit'} onClose={() => setScan(null)} onScan={onScanned}
+        known={scan === 'removed' ? units.map((e) => ({ key: e.serial_key || serialKey(e.serial), label: e.serial })) : []} />
     </Screen>
   );
 }

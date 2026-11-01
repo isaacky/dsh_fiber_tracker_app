@@ -29,6 +29,9 @@ def target_queryset(user, target_type):
     if target_type == TargetType.TICKET:
         from maintenance.scoping import tickets_for
         return tickets_for(user)
+    if target_type == TargetType.EQUIPMENT:
+        from fieldwork.models import Equipment
+        return filter_by_hub_scope(user, Equipment.objects.all())
     if target_type == TargetType.VISIT:
         from maintenance.scoping import visits_for
         return visits_for(user)

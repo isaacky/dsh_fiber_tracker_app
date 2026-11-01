@@ -173,12 +173,14 @@ def swap_equipment(ticket, user, removed_id, new_serial, new_model="", notes="",
     removed = Equipment.objects.select_for_update().filter(pk=removed_id, hub=ticket.hub).first()
     if not removed:
         raise ValidationError({"removed": "Choose equipment installed on this hub."})
-    new_serial = (new_serial or "").strip()
+    from fieldwork.serials import clean_serial, serial_key
+
+    new_serial = clean_serial(new_serial)
     if not new_serial:
         raise ValidationError({"new_serial": "Enter the serial number of the replacement unit."})
-    if new_serial == removed.serial:
+    if serial_key(new_serial) == removed.serial_key:
         raise ValidationError({"new_serial": "The replacement must have a different serial number."})
-    installed = Equipment.objects.select_for_update().filter(serial=new_serial).first()
+    installed = Equipment.objects.select_for_update().filter(serial_key=serial_key(new_serial)).first()
     if installed and installed.status != EquipmentStatus.IN_STORE:
         raise ValidationError({"new_serial": f"{new_serial} is already {installed.get_status_display().lower()} "
                                              f"at {installed.hub} — only units in store can be installed."})

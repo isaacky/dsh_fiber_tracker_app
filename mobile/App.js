@@ -8,6 +8,7 @@ import * as D from './src/db';
 import Approvals from './src/screens/Approvals';
 import Home from './src/screens/Home';
 import InspectionForm from './src/screens/InspectionForm';
+import InstallEquipment from './src/screens/InstallEquipment';
 import Inspections from './src/screens/Inspections';
 import Jobs from './src/screens/Jobs';
 import LogForm from './src/screens/LogForm';
@@ -23,7 +24,7 @@ import { C } from './src/ui';
 const SCREENS = {
   home: Home, log_form: LogForm, my_logs: MyLogs, approvals: Approvals, log_view: LogView,
   inspections: Inspections, inspection_form: InspectionForm, jobs: Jobs, ticket: TicketScreen, visit: VisitScreen,
-  outbox: Outbox,
+  outbox: Outbox, install_equipment: InstallEquipment,
 };
 
 export default function App() {

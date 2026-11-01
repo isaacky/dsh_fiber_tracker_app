@@ -8,7 +8,7 @@ import { Badge, Button, C, Card, H, Muted, Row, Screen } from '../ui';
 import { when } from '../util';
 
 const STATUS = { pending: ['Waiting', 'warn'], sent: ['Sent', 'good'], failed: ['Not accepted', 'bad'] };
-const KIND = { log: 'Build log', inspection: 'Inspection', ticket_move: 'Ticket update', ticket_note: 'Ticket note', ticket_material: 'Ticket material', ticket_swap: 'Equipment swap', visit_complete: 'Preventive visit' };
+const KIND = { log: 'Build log', inspection: 'Inspection', ticket_move: 'Ticket update', ticket_note: 'Ticket note', ticket_material: 'Ticket material', ticket_swap: 'Equipment swap', equipment_install: 'Equipment installed', visit_complete: 'Preventive visit' };
 
 export default function Outbox() {
   const { user, nav, sync, doSync } = useApp();

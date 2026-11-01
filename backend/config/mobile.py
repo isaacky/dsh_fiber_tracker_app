@@ -8,7 +8,9 @@ from rest_framework.views import APIView
 
 from accounts.permissions import role_of
 from accounts.serializers import UserSerializer
-from fieldwork.models import Activity, Equipment, Material
+from fieldwork.install import INSTALL_ROLES
+from fieldwork.models import Activity, Equipment, EquipmentType, Material
+from network.models import Institution
 from maintenance.models import ACTIVE_STATUSES, Category, Priority, RootCause, TicketStatus, VisitStatus
 from maintenance.scoping import FIELD_ROLES, MAINT_ADMIN, tickets_for, visits_for
 from maintenance.serializers import MaintenanceVisitSerializer, TicketSerializer
@@ -25,7 +27,14 @@ def capabilities(user):
         "review_logs": role in ("pm", "supervisor"),
         "inspect": role in ("pm", "inspector"),
         "maintenance": role in MAINT_ADMIN + FIELD_ROLES,
+        "install_equipment": role in INSTALL_ROLES,
     }
+
+
+def equipment_row(e):
+    return {"id": e.id, "hub": e.hub_id, "type": e.type, "type_label": e.get_type_display(), "serial": e.serial,
+            "serial_key": e.serial_key, "model": e.model, "status": e.status,
+            "institution": e.institution.name if e.institution_id else None, "institution_id": e.institution_id}
 
 
 class MobileBootstrapView(APIView):
@@ -46,6 +55,7 @@ class MobileBootstrapView(APIView):
                 "categories": [{"value": v, "label": l} for v, l in Category.choices],
                 "root_causes": [{"value": v, "label": l} for v, l in RootCause.choices],
                 "ticket_statuses": [{"value": v, "label": l} for v, l in TicketStatus.choices],
+                "equipment_types": [{"value": v, "label": l} for v, l in EquipmentType.choices],
             },
         }
 
@@ -90,8 +100,20 @@ class MobileBootstrapView(APIView):
             data["visits"] = MaintenanceVisitSerializer(visits, many=True, context=ctx).data
             hub_ids = {t.hub_id for t in tickets} | {v.hub_id for v in visits}
             data["equipment"] = [
-                {"id": e.id, "hub": e.hub_id, "type": e.type, "type_label": e.get_type_display(), "serial": e.serial,
-                 "model": e.model, "status": e.status, "institution": e.institution.name if e.institution_id else None}
+                equipment_row(e)
                 for e in Equipment.objects.filter(hub_id__in=hub_ids).exclude(status="rma").select_related("institution")
             ]
+
+        if caps["install_equipment"]:
+            ids = [h["id"] for h in data["hubs"]]
+            data["institutions"] = list(Institution.objects.filter(hub_id__in=ids).values(
+                "id", "hub", "name", "category", "connected").order_by("hub", "name"))
+            have = {e["id"] for e in data.get("equipment", [])}
+            data["equipment"] = data.get("equipment", []) + [
+                equipment_row(e) for e in Equipment.objects.filter(hub_id__in=ids).exclude(status="rma")
+                .select_related("institution") if e.id not in have]
+            data["equipment_models"] = {
+                t: list(Equipment.objects.filter(type=t).exclude(model="").values_list("model", flat=True)
+                        .distinct().order_by("model")[:20])
+                for t in EquipmentType.values}
         return Response(data)

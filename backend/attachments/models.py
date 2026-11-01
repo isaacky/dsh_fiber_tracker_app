@@ -10,6 +10,7 @@ class TargetType(models.TextChoices):
     INSPECTION = "inspection", "Inspection"
     TICKET = "ticket", "Maintenance ticket"
     VISIT = "visit", "Preventive maintenance visit"
+    EQUIPMENT = "equipment", "Equipment (label / installation photo)"
 
 
 class AttachmentKind(models.TextChoices):

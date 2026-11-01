@@ -137,13 +137,19 @@ class EquipmentSerializer(serializers.ModelSerializer):
     institution_name = serializers.CharField(source="institution.name", read_only=True, default=None)
     type_label = serializers.CharField(source="get_type_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    installed_by_name = serializers.SerializerMethodField()
+
+    def get_installed_by_name(self, obj):
+        return str(obj.installed_by) if obj.installed_by_id else None
 
     class Meta:
         model = Equipment
         fields = (
             "id", "type", "type_label", "model", "serial", "hub", "hub_code", "hub_name",
-            "institution", "institution_name", "status", "status_label", "installed_on", "notes",
+            "institution", "institution_name", "status", "status_label", "installed_on", "installed_by",
+            "installed_by_name", "latitude", "longitude", "notes",
         )
+        read_only_fields = ("installed_by",)
 
     def validate(self, attrs):
         hub = attrs.get("hub", getattr(self.instance, "hub", None))

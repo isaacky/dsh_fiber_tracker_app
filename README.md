@@ -265,7 +265,7 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 - `auth/token/`, `auth/refresh/`, `auth/me/`, `auth/password/forgot|reset|change/`, `users/{id}/send_reset/`
 - `regions/` (`?kind=admin|kplc`, with targets), `hubs/` (filters `admin_region`, `kplc_region`, `status`, `subcontractor`, `search`), `hubs/map/`, `hubs/options_list/`, `institutions/`
 - `logs/` (+ `approve`, `reject`, `bulk_approve`, `export` CSV), `materials/` (+ `ledger`), `stock-issues/`
-- `equipment/` (+ `summary`)
+- `equipment/` (+ `summary`, `lookup?serial=`, `install` — used by the phone app's scanner; `?serial=` matches however the serial was scanned)
 - `checklists/`, `inspections/` (+ `queue`)
 - `invoices/` (+ `ready`, `preview`, `generate`, `submit`, `approve`, `reject`, `mark_paid`), `rate-items/`, `settings/`
 - `imports/` (+ `kinds`, `template`, `upload`)
@@ -273,7 +273,7 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 
 ## Next phases
 
-1. ~~Field app~~ — done: see `mobile/`. Next for the app: barcode scanning of serial numbers, and push notifications for new tickets.
+1. ~~Field app~~ — done: see `mobile/`, including barcode scanning of serial numbers for installs and swaps. Next for the app: push notifications for new tickets.
 2. ~~Route lines on maps~~ — done (KML/KMZ/GPX/GeoJSON import). Later: PostGIS for spatial queries such as distance from a fault to the nearest closure.
 3. ~~PDF invoices and inspection certificates~~ — done. Later: a QR code on certificates for online verification, and sending invoices to ICTA by email.
 4. Live SAP sync, plus optional posting of consumption back to SAP against WBS elements.
