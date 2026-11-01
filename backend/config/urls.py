@@ -19,6 +19,7 @@ from maintenance.views import (
     SlaPolicyViewSet,
     TicketViewSet,
 )
+from config.health import health
 from config.mobile import MobileBootstrapView
 from network.route_views import RouteMarkerViewSet, RouteViewSet
 from network.views import (
@@ -57,6 +58,7 @@ router.register("maintenance/visits", MaintenanceVisitViewSet, basename="visit")
 router.register("notifications", NotificationViewSet, basename="notification")
 
 api = [
+    path("health/", health, name="health"),
     path("auth/token/", TokenObtainPairView.as_view(), name="token"),
     path("auth/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("auth/me/", MeView.as_view(), name="me"),

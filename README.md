@@ -30,7 +30,7 @@ fibre-tracker/
 │   └── tests/          tests for the rules money and sign-off depend on
 ├── frontend/           React web app
 ├── mobile/             Android field app (Expo) — see mobile/README.md
-└── docker-compose.yml  PostgreSQL + API + web (production-like)
+└── deploy/            production server kit: Docker Compose, HTTPS (Caddy), scheduler, backups — see deploy/DEPLOY.md
 ```
 
 ## Running it locally
@@ -66,7 +66,7 @@ python manage.py seed_demo --wipe             # demo only: rebuild demo data
 cd ../frontend && npm install                 # picks up new packages (e.g. Leaflet for the map)
 ```
 
-**Production-like (Docker):** `docker compose up --build` and open http://localhost:8080. Commit the migrations first.
+**Production:** see [`deploy/DEPLOY.md`](deploy/DEPLOY.md). It covers one Ubuntu server with Docker, automatic HTTPS, the scheduler (notifications, SLA warnings, preventive visits), nightly backups, updates and restores. The health check is at `/api/health/`.
 
 ## Roles
 
@@ -167,7 +167,7 @@ Every user has a **Notifications** inbox (top of the menu, with an unread count)
 - **Retries:** a failed email or SMS is retried up to 5 times. Every attempt is logged in Admin → Deliveries.
 - **Nothing is blocked:** a notification problem never stops a log, an inspection, an invoice or a ticket from saving.
 
-**Schedule this every 5 minutes** (cron, systemd timer or Windows Task Scheduler). It sends retries and held SMS, the SLA warnings and the daily digest:
+**Schedule this every 5 minutes** (on the production server the `scheduler` container already does it). It sends retries and held SMS, the SLA warnings and the daily digest:
 ```
 */5 * * * *  cd /srv/fibre-tracker/backend && .venv/bin/python manage.py run_notifications
 ```

@@ -18,6 +18,8 @@ def env_list(name, default=""):
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+if not DEBUG and (SECRET_KEY.startswith("dev-insecure") or SECRET_KEY.startswith("change-me") or len(SECRET_KEY) < 40):
+    raise RuntimeError("Set DJANGO_SECRET_KEY to a long random value (50+ characters) before running in production.")
 # In development (DEBUG) accept any host so phones on the same Wi-Fi can reach the API.
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5173")
@@ -169,3 +171,25 @@ AT_SANDBOX = os.environ.get("AT_SANDBOX", "0") == "1"
 SMS_QUIET_HOURS = os.environ.get("SMS_QUIET_HOURS", "21:00-06:30")  # non-urgent SMS wait until morning; "" = off
 NOTIFY_DIGEST_HOUR = int(os.environ.get("NOTIFY_DIGEST_HOUR", "17"))
 NOTIFICATIONS_ASYNC = os.environ.get("NOTIFICATIONS_ASYNC", "1") == "1"  # send in a background thread
+
+
+# ---------------------------------------------------------------- production (behind the HTTPS proxy)
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    USE_X_FORWARDED_HOST = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    # HSTS: browsers will refuse plain HTTP for this domain. Start small; raise to 31536000 once stable.
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
+    X_FRAME_OPTIONS = "DENY"
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
+    "loggers": {"django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
+}

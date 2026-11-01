@@ -1,0 +1,48 @@
+# Caddy gets and renews the HTTPS certificate for {$DOMAIN} by itself (ports 80 and 443 must be open).
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 40MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	@backend path /api/* /admin/*
+	handle @backend {
+		reverse_proxy api:8000
+	}
+
+	handle_path /static/* {
+		root * /srv/static
+		file_server
+	}
+
+	# Photos, signatures and the logo. File names are random, so they can't be guessed.
+	handle_path /media/* {
+		root * /srv/media
+		file_server
+	}
+
+	# React app: every other path is a page of the single-page app.
+	handle {
+		root * /srv/html
+		try_files {path} /index.html
+		file_server
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+	}
+
+	log {
+		output stdout
+	}
+}

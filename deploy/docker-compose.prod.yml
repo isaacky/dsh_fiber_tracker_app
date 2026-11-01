@@ -1,0 +1,119 @@
+# Production stack. Run from this folder:
+#   cp .env.example .env   (fill it in)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+#   web        Caddy: HTTPS (automatic Let's Encrypt certificate), the React app, static files, photos
+#   api        Django + gunicorn
+#   scheduler  notifications every 5 min, SLA warnings, daily digest, preventive-visit generation
+#   db         PostgreSQL 16
+#   backup     nightly database dump + weekly photo archive into ./backups
+name: fibre-tracker
+
+x-app: &app
+  image: fibre-tracker-api:latest
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://fibre:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/fibre
+    DJANGO_DEBUG: "0"
+    DJANGO_ALLOWED_HOSTS: "${DOMAIN:?set DOMAIN in .env},api,localhost"
+    DJANGO_CSRF_TRUSTED_ORIGINS: "https://${DOMAIN}"
+    CORS_ALLOWED_ORIGINS: "https://${DOMAIN}"
+    FRONTEND_URL: "https://${DOMAIN}"
+    NOTIFICATIONS_ASYNC: "1"
+    TZ: Africa/Nairobi
+  volumes:
+    - static:/app/staticfiles
+    - media:/app/media
+  restart: unless-stopped
+  logging: &logs
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: fibre
+      POSTGRES_USER: fibre
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: Africa/Nairobi
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fibre -d fibre"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+    logging: *logs
+
+  api:
+    <<: *app
+    build: ../backend
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py setup_defaults &&
+             python manage.py collectstatic --noinput -v 0 &&
+             gunicorn config.wsgi -b 0.0.0.0:8000 -w ${GUNICORN_WORKERS:-3} --timeout 120 --access-logfile -"
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  scheduler:
+    <<: *app
+    build: ../backend
+    command: python manage.py run_scheduler
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - static:/srv/static:ro
+      - media:/srv/media:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logs
+
+  backup:
+    image: postgres:16
+    environment:
+      PGHOST: db
+      PGUSER: fibre
+      PGDATABASE: fibre
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Africa/Nairobi
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      KEEP_MEDIA_WEEKS: ${BACKUP_KEEP_MEDIA_WEEKS:-8}
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+      - media:/media:ro
+    command: sh /backup.sh
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logs
+
+volumes:
+  pgdata:
+  static:
+  media:
+  caddy_data:
+  caddy_config:
