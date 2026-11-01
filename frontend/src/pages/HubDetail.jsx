@@ -6,6 +6,7 @@ import { coreColor } from '../components/chartTheme.js';
 import {
   coreLabel, Empty, ErrorBox, fmt, Kpi, Loading, Modal, money, notifyError, Pager, Pill, Select, shortDate, toast,
 } from '../components/ui.jsx';
+import HubRoutes from '../components/HubRoutes.jsx';
 import { EquipmentTable } from './Equipment.jsx';
 import { HubForm } from './Hubs.jsx';
 import { InspectionForm, InspectionTable } from './Inspections.jsx';
@@ -109,7 +110,7 @@ export default function HubDetail() {
         <div className="row"><Pill status={s.status}>{s.status_label}</Pill>{hasRole(user, 'pm') && <button className="btn" onClick={() => setModal('edit')}>Edit hub</button>}</div>
       </div>
       <div className="tabs">
-        {[['overview', 'Overview'], ['inst', `Institutions (${h.institutions_total})`], ['logs', 'Build logs'], ['equip', 'Equipment'], ['insp', 'Inspections']].map(([k, l]) => (
+        {[['overview', 'Overview'], ['inst', `Institutions (${h.institutions_total})`], ['routes', 'Routes & as-built'], ['logs', 'Build logs'], ['equip', 'Equipment'], ['insp', 'Inspections']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
@@ -170,6 +171,7 @@ export default function HubDetail() {
           <Pager {...insts.pager} />
         </>
       )}
+      {tab === 'routes' && <HubRoutes hub={h} summary={s} onChanged={hub.reload} />}
       {tab === 'logs' && (logs.data ? <><LogTable rows={logs.rows} onChanged={() => { logs.reload(); hub.reload(); }} /><Pager {...logs.pager} /></> : <Loading />)}
       {tab === 'equip' && (eq.data ? <><EquipmentTable rows={eq.rows} onChanged={eq.reload} /><Pager {...eq.pager} /></> : <Loading />)}
       {tab === 'insp' && (insp.data ? <><InspectionTable rows={insp.rows} /><Pager {...insp.pager} /></> : <Loading />)}

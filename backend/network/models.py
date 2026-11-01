@@ -143,3 +143,59 @@ class Institution(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class RouteKind(models.TextChoices):
+    DESIGN = "design", "Design (planned)"
+    AS_BUILT = "as_built", "As-built"
+
+
+class Route(models.Model):
+    """A fibre route line imported from KML/KMZ/GPX/GeoJSON (WGS84). Coordinates are stored as
+    GeoJSON [longitude, latitude] pairs; PostGIS can replace this later without changing the API."""
+
+    hub = models.ForeignKey(Hub, on_delete=models.CASCADE, related_name="routes")
+    name = models.CharField(max_length=200, blank=True)
+    kind = models.CharField(max_length=10, choices=RouteKind.choices, default=RouteKind.AS_BUILT)
+    core = models.PositiveSmallIntegerField(choices=CORE_CHOICES, null=True, blank=True)
+    coordinates = models.JSONField(help_text="[[lng, lat], ...] in WGS84")
+    length_km = models.DecimalField(max_digits=10, decimal_places=3)
+    description = models.TextField(blank=True)
+    source_file = models.CharField(max_length=255, blank=True)
+    source_format = models.CharField(max_length=10, blank=True)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["hub", "kind", "-core", "name"]
+
+    def __str__(self):
+        return f"{self.hub.code} {self.name or 'route'} ({self.length_km} km)"
+
+
+class MarkerKind(models.TextChoices):
+    CLOSURE = "closure", "Joint / splice closure"
+    MANHOLE = "manhole", "Manhole"
+    HANDHOLE = "handhole", "Handhole"
+    POLE = "pole", "Pole"
+    ODF = "odf", "ODF / cabinet"
+    OTHER = "other", "Other"
+
+
+class RouteMarker(models.Model):
+    """Point features from the same files: closures, manholes, poles, cabinets."""
+
+    hub = models.ForeignKey(Hub, on_delete=models.CASCADE, related_name="route_markers")
+    name = models.CharField(max_length=200, blank=True)
+    kind = models.CharField(max_length=10, choices=MarkerKind.choices, default=MarkerKind.OTHER)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    route_kind = models.CharField(max_length=10, choices=RouteKind.choices, default=RouteKind.AS_BUILT)
+    source_file = models.CharField(max_length=255, blank=True)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["hub", "kind", "name"]

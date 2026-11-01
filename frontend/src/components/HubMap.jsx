@@ -3,6 +3,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
+import { drawRoutes, RouteLegend } from './RouteMap.jsx';
 import { fmt, HUB_STATUS } from './ui.jsx';
 
 export const STAGE_COLOR = {
@@ -32,18 +33,20 @@ function popupContent(h, onOpen) {
   return el;
 }
 
-export default function HubMap({ hubs, onOpen, height = 440 }) {
+export default function HubMap({ hubs, routes, onOpen, height = 440 }) {
   const el = useRef(null);
   const map = useRef(null);
   const layer = useRef(null);
+  const routeLayer = useRef(null);
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
 
   useEffect(() => {
-    map.current = L.map(el.current, { scrollWheelZoom: false, zoomSnap: 0.5 }).setView([0.2, 37.9], 6);
+    map.current = L.map(el.current, { scrollWheelZoom: false, zoomSnap: 0.5, preferCanvas: true }).setView([0.2, 37.9], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map.current);
+    routeLayer.current = L.layerGroup().addTo(map.current); // under the hub points
     layer.current = L.layerGroup().addTo(map.current);
     const ro = new ResizeObserver(() => map.current && map.current.invalidateSize());
     ro.observe(el.current);
@@ -67,6 +70,12 @@ export default function HubMap({ hubs, onOpen, height = 440 }) {
     if (pts.length) map.current.fitBounds(pts, { padding: [30, 30], maxZoom: 9 });
   }, [hubs]);
 
+  useEffect(() => {
+    if (!routeLayer.current) return;
+    routeLayer.current.clearLayers();
+    drawRoutes(routeLayer.current, routes, { onClick: (r) => openRef.current?.(r.hub) });
+  }, [routes]);
+
   return (
     <>
       <div ref={el} className="map" style={{ height }} role="region" aria-label="Map of hubs" />
@@ -74,6 +83,7 @@ export default function HubMap({ hubs, onOpen, height = 440 }) {
         {HUB_STATUS.map(([k, l]) => <span key={k}><i style={{ background: STAGE_COLOR[k] }} />{l}</span>)}
         <span className="muted">· bigger circle = more institutions</span>
       </div>
+      {routes?.length > 0 && <RouteLegend routes={routes} />}
     </>
   );
 }

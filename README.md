@@ -105,6 +105,22 @@ Maintenance covers commissioned hubs and their equipment, and is for internal us
 
 Demo logins: `noc`, `tech1`–`tech3`.
 
+## Route lines (as-built and design)
+
+Each hub has a **Routes & as-built** tab:
+
+- **Import** a KML, KMZ, GPX or GeoJSON file (WGS84 latitude/longitude). Every import shows a preview on a map first.
+  - Core counts are read from line names such as "48C", "24 core", "12F" or "drop"; you can set or change them before saving.
+  - Choose **as-built** or **design**, and optionally **replace** the hub's existing lines of that type.
+  - Points in the file become markers: closures, manholes, handholes, poles and cabinets are recognised from their names.
+- **Mapped vs design vs logged** compares the km mapped in the drawing with the design km and with the km logged by crews. A gap over 10% is flagged.
+- **Export KML** gives the hub's lines and points, coloured by core, for Google Earth or QGIS.
+- The PM/ICTA dashboard map shows all lines (switch them off with "Route lines"). Colour = core count, dashed = design.
+
+**CAD drawings (DWG/DXF) and shapefiles** must first be exported to KML in WGS84, from AutoCAD Map / Civil 3D (MAPEXPORT) or QGIS ("Save features as… → KML", CRS EPSG:4326). A file in UTM (Arc 1960 / zone 37S) is rejected with an explanation.
+
+Lines are stored as GeoJSON coordinates in the database. Moving to PostGIS later won't change the screens or the API.
+
 ## Email (password reset)
 
 Users can reset a forgotten password from the sign-in page. They get an emailed link that works once and expires after 24 hours. The PM can also send a reset link from **Settings → Users**, and signed-in users can change their own password from the sidebar.
@@ -194,7 +210,7 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 ## Next phases
 
 1. ~~Field app~~ — done: see `mobile/`. Next for the app: barcode scanning of serial numbers, and push notifications for new tickets.
-2. **Maps:** add PostGIS, then route lines and institution points on a map view.
+2. ~~Route lines on maps~~ — done (KML/KMZ/GPX/GeoJSON import). Later: PostGIS for spatial queries such as distance from a fault to the nearest closure.
 3. Server-side PDF invoices and inspection certificates, with signatures.
 4. Live SAP sync, plus optional posting of consumption back to SAP against WBS elements.
 5. Notifications by SMS or email: logs awaiting approval, hubs ready for inspection, invoices approved.

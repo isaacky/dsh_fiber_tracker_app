@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import County, Hub, HubPlan, Institution, Region, Subcontractor
+from .models import County, Hub, HubPlan, Institution, Region, Route, RouteMarker, Subcontractor
 
 
 class HubPlanInline(admin.TabularInline):
@@ -26,3 +26,14 @@ class InstitutionAdmin(admin.ModelAdmin):
 admin.site.register(Region, list_display=("name", "kind", "target_km", "target_institutions"), list_filter=("kind",))
 admin.site.register(County)
 admin.site.register(Subcontractor, list_display=("name", "contact_person", "phone", "active"))
+
+
+@admin.register(Route)
+class RouteAdmin(admin.ModelAdmin):
+    list_display = ("hub", "name", "kind", "core", "length_km", "source_file", "created_at")
+    list_filter = ("kind", "core")
+    search_fields = ("hub__code", "name", "source_file")
+    exclude = ("coordinates",)
+
+
+admin.site.register(RouteMarker, list_display=("hub", "name", "kind", "route_kind", "latitude", "longitude"), list_filter=("kind",))

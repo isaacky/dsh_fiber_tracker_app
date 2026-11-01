@@ -20,7 +20,8 @@ from billing.services import generate_invoice, transition
 from fieldwork.models import DailyLog, Equipment, LogMaterial, LogStatus, Material, StockIssue
 from integrations.models import ImportBatch
 from network.management.commands.setup_defaults import default_region_names
-from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Region, Subcontractor
+from network.geo import line_length_km
+from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Region, Route, RouteMarker, Subcontractor
 from quality.models import ChecklistTemplate, Inspection, InspectionResult
 from attachments.models import Attachment
 from maintenance import services as maint
@@ -288,6 +289,7 @@ class Command(BaseCommand):
                 transition(inv, "mark_paid", pm, {"payment_reference": f"EFT-{R.randint(100000, 999999)}"})
 
         self.maintenance_demo(today)
+        self.routes_demo()
 
         self.stdout.write(self.style.SUCCESS(
             f"Demo data: {Hub.objects.count()} hubs, {Institution.objects.count()} institutions, "
@@ -394,3 +396,55 @@ class Command(BaseCommand):
             t.refresh_from_db()
             if t.status == "resolved" and (timezone.now() - t.resolved_at).days >= 1:
                 maint.move(t, "closed", self.noc, at=t.resolved_at + timedelta(hours=R.randint(2, 20)))
+
+    # ------------------------------------------------------------------ route lines demo
+    def routes_demo(self):
+        """Meandering demo routes per core from each hub, drops to institutions, closures along the way."""
+        import math
+
+        from network.services import hub_summaries
+
+        R = self.R
+        hubs = [h for h in Hub.objects.prefetch_related("plans", "institutions") if h.latitude is not None]
+        sums = hub_summaries([h.id for h in hubs])
+
+        def walk(lng, lat, km, heading):
+            pts, done = [[lng, lat]], 0.0
+            while done < km:
+                step = min(0.25, km - done)
+                heading += R.uniform(-0.35, 0.35)
+                lat += step / 111.0 * math.cos(heading)
+                lng += step / (111.0 * max(0.2, math.cos(math.radians(lat)))) * math.sin(heading)
+                pts.append([round(lng, 7), round(lat, 7)])
+                done += step
+            return pts
+
+        routes, markers = [], []
+        for h in hubs:
+            lng0, lat0 = float(h.longitude), float(h.latitude)
+            prog = sums[h.id]["progress"]
+            markers.append(RouteMarker(hub=h, name=f"{h.code} ODF", kind="odf", latitude=h.latitude, longitude=h.longitude))
+            for k, plan in enumerate(p for p in h.plans.all() if p.core != 2):
+                km = min(float(plan.planned_km), 25.0)  # keep demo files small
+                path = walk(lng0, lat0, km, R.uniform(0, 2 * math.pi) + k)
+                built_n = max(2, int(len(path) * prog)) if prog > 0 else 0
+                if prog < 0.999:
+                    routes.append(Route(hub=h, name=f"{h.code} {plan.core}C design", kind="design", core=plan.core,
+                                        coordinates=path, length_km=D(str(round(line_length_km(path), 3))), source_file="demo"))
+                if built_n:
+                    seg = path[:built_n]
+                    routes.append(Route(hub=h, name=f"{h.code} {plan.core}C as-built", kind="as_built", core=plan.core,
+                                        coordinates=seg, length_km=D(str(round(line_length_km(seg), 3))), source_file="demo"))
+                    for i in range(12, len(seg), 12):  # a closure about every 3 km
+                        markers.append(RouteMarker(hub=h, name=f"JC-{plan.core}-{i // 12}", kind="closure",
+                                                   latitude=D(str(round(seg[i][1], 6))), longitude=D(str(round(seg[i][0], 6)))))
+            for inst in h.institutions.all():
+                if inst.latitude is None:
+                    continue
+                a, b = [lng0, lat0], [float(inst.longitude), float(inst.latitude)]
+                mid = [(a[0] + b[0]) / 2 + R.uniform(-.004, .004), (a[1] + b[1]) / 2 + R.uniform(-.004, .004)]
+                path = [a, [round(mid[0], 7), round(mid[1], 7)], b]
+                routes.append(Route(hub=h, name=f"Drop — {inst.name}", kind="as_built" if inst.connected else "design", core=2,
+                                    coordinates=path, length_km=D(str(round(line_length_km(path), 3))), source_file="demo"))
+        Route.objects.bulk_create(routes)
+        RouteMarker.objects.bulk_create(markers)

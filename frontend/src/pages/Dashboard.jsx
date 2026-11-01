@@ -28,6 +28,8 @@ export default function Dashboard() {
   const kplcRegions = useRegions('kplc');
   const mapRoles = hasRole(user, 'pm', 'icta');
   const hubMap = useApi(mapRoles ? '/hubs/map/' : null, filters);
+  const [showRoutes, setShowRoutes] = useState(true);
+  const routeLines = useApi(mapRoles && showRoutes ? '/routes/map/' : null, filters);
   const subs = useApi(isSub ? null : '/subcontractors/');
   const summary = useApi('/dashboard/summary/', filters);
   const daily = useApi('/dashboard/daily/', { ...filters, days });
@@ -208,9 +210,10 @@ export default function Dashboard() {
             <div className="row">
               <div><h3>Hubs on the map</h3><div className="hint">Click a hub to see its number of institutions, how many are connected, and its progress</div></div>
               <span className="spacer" />
-              {hubMap.data && <span className="muted small">{hubMap.data.hubs.length} hubs mapped{hubMap.data.unmapped ? ` · ${hubMap.data.unmapped} without coordinates` : ''}</span>}
+              <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={showRoutes} onChange={(e) => setShowRoutes(e.target.checked)} /> Route lines</label>
+              {hubMap.data && <span className="muted small">{hubMap.data.hubs.length} hubs mapped{hubMap.data.unmapped ? ` · ${hubMap.data.unmapped} without coordinates` : ''}{showRoutes && routeLines.data ? ` · ${routeLines.data.routes.length} route lines` : ''}</span>}
             </div>
-            {hubMap.error ? <ErrorBox error={hubMap.error} /> : <HubMap hubs={hubMap.data?.hubs} onOpen={(id) => navigate(`/hubs/${id}`)} height={580} />}
+            {hubMap.error ? <ErrorBox error={hubMap.error} /> : <HubMap hubs={hubMap.data?.hubs} routes={showRoutes ? routeLines.data?.routes : null} onOpen={(id) => navigate(`/hubs/${id}`)} height={580} />}
           </div>
           <div style={{ marginTop: 14 }}>
             <RegionStats kind={regionKind} setKind={setRegionKind} filters={filters} />

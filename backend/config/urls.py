@@ -20,6 +20,7 @@ from maintenance.views import (
     TicketViewSet,
 )
 from config.mobile import MobileBootstrapView
+from network.route_views import RouteMarkerViewSet, RouteViewSet
 from network.views import (
     CountyViewSet,
     HubViewSet,
@@ -46,6 +47,8 @@ router.register("rate-items", RateItemViewSet)
 router.register("invoices", InvoiceViewSet)
 router.register("imports", ImportViewSet)
 router.register("attachments", AttachmentViewSet)
+router.register("routes", RouteViewSet, basename="route")
+router.register("route-markers", RouteMarkerViewSet, basename="route-marker")
 router.register("maintenance/tickets", TicketViewSet, basename="ticket")
 router.register("maintenance/sla", SlaPolicyViewSet)
 router.register("maintenance/plans", MaintenancePlanViewSet)
