@@ -2,6 +2,7 @@ from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from config.mixins import IdempotentCreateMixin
 from network.scoping import filter_by_hub_scope, hubs_for
 from network.services import HubStatus, hub_summaries
 
@@ -13,12 +14,13 @@ class ChecklistTemplateViewSet(viewsets.ReadOnlyModelViewSet):
     """Checklists are edited in the Django admin; the API serves them to inspectors."""
 
     queryset = ChecklistTemplate.objects.prefetch_related("items")
+    write_roles = ("pm", "noc")
     serializer_class = ChecklistTemplateSerializer
     filterset_fields = ("kind", "active")
     pagination_class = None
 
 
-class InspectionViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
+class InspectionViewSet(IdempotentCreateMixin, mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     """Append-only: inspections can be created and read, never edited or deleted via the API."""
 
     queryset = Inspection.objects.select_related("hub").prefetch_related("results__item")

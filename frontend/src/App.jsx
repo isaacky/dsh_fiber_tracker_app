@@ -11,6 +11,9 @@ import Inspections from './pages/Inspections.jsx';
 import Invoices from './pages/Invoices.jsx';
 import Login from './pages/Login.jsx';
 import Logs from './pages/Logs.jsx';
+import Maintenance from './pages/Maintenance.jsx';
+import MaintenanceDashboard from './pages/MaintenanceDashboard.jsx';
+import Preventive from './pages/Preventive.jsx';
 import Manpower from './pages/Manpower.jsx';
 import Materials from './pages/Materials.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
@@ -40,6 +43,9 @@ function Screens() {
         <Route path="invoices" element={<Invoices />} />
         <Route path="imports" element={<Imports />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="maintenance" element={<Maintenance />} />
+        <Route path="maintenance/preventive" element={<Preventive />} />
+        <Route path="maintenance/dashboard" element={<MaintenanceDashboard />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

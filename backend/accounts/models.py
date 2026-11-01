@@ -9,6 +9,8 @@ class Role(models.TextChoices):
     INSPECTOR = "inspector", "Inspector (QA)"
     FINANCE = "finance", "Finance"
     ICTA = "icta", "ICTA (client)"
+    NOC = "noc", "NOC / helpdesk"
+    TECHNICIAN = "technician", "Maintenance technician"
 
 
 # Roles that may see internal costs (material unit costs, labour rates, margins).

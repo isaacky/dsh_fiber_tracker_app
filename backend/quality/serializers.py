@@ -53,7 +53,9 @@ class InspectionSerializer(serializers.ModelSerializer):
         fields = (
             "id", "hub", "hub_code", "hub_name", "kind", "kind_label", "template", "date", "inspector",
             "inspector_name", "client_representative", "outcome", "remarks", "results", "counts", "created_at",
+            "client_id",
         )
+        extra_kwargs = {"client_id": {"validators": [], "required": False}}
         read_only_fields = ("template", "inspector", "outcome", "created_at")
 
     def get_counts(self, obj):
@@ -64,6 +66,8 @@ class InspectionSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         hub, kind = attrs["hub"], attrs["kind"]
+        if kind not in (InspectionKind.PRE_COMMISSIONING, InspectionKind.COMMISSIONING):
+            raise serializers.ValidationError({"kind": "Use the maintenance module for preventive visits."})
         user = self.context["request"].user
         if not hubs_for(user).filter(pk=hub.pk).exists():
             raise serializers.ValidationError({"hub": "You do not have access to this hub."})

@@ -24,6 +24,8 @@ from .models import (
     Material,
     StockIssue,
 )
+from config.mixins import IdempotentCreateMixin
+
 from .serializers import DailyLogSerializer, EquipmentSerializer, MaterialSerializer, StockIssueSerializer
 
 FIELD_ROLES = ("pm", "supervisor", "subcontractor")
@@ -113,7 +115,7 @@ class DailyLogFilter(django_filters.FilterSet):
                   "subcontractor", "created_by")
 
 
-class DailyLogViewSet(viewsets.ModelViewSet):
+class DailyLogViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
     queryset = DailyLog.objects.select_related(
         "hub__subcontractor", "created_by", "reviewed_by"
     ).prefetch_related("materials__material")

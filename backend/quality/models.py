@@ -5,6 +5,7 @@ from django.db import models
 class InspectionKind(models.TextChoices):
     PRE_COMMISSIONING = "pre_commissioning", "Pre-commissioning"
     COMMISSIONING = "commissioning", "Commissioning"
+    PREVENTIVE = "preventive", "Preventive maintenance"
 
 
 class ChecklistTemplate(models.Model):
@@ -51,6 +52,7 @@ class Inspection(models.Model):
     outcome = models.CharField(max_length=10, choices=Outcome.choices)
     remarks = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    client_id = models.UUIDField(null=True, blank=True, unique=True, help_text="Set by the mobile app; makes retries safe")
 
     class Meta:
         ordering = ["-date", "-id"]

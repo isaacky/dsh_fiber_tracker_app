@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, useApi, usePaged } from '../api.js';
+import Attachments from '../components/Attachments.jsx';
 import { hasRole, useAuth } from '../auth.jsx';
 import { Empty, ErrorBox, Loading, Modal, notifyError, PageHead, Pager, Pill, Select, toast, today, useClientPage } from '../components/ui.jsx';
 
@@ -97,6 +98,7 @@ export function InspectionView({ id, onClose }) {
               <td><Pill status={r.result === 'pass' ? 'passed' : r.result === 'fail' ? 'failed' : ''}>{r.result === 'na' ? 'N/A' : r.result === 'pass' ? 'Pass' : 'Fail'}</Pill></td></tr>
           ))}</tbody></table>
           {d.remarks && <p>{d.remarks}</p>}
+          <Attachments type="inspection" id={d.id} />
         </>
       )}
     </Modal>

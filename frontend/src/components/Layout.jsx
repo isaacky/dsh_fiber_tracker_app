@@ -4,7 +4,8 @@ import { api } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
 import { Modal, notifyError, toast } from './ui.jsx';
 
-const ALL = ['pm', 'supervisor', 'subcontractor', 'inspector', 'finance', 'icta'];
+const ALL = ['pm', 'supervisor', 'subcontractor', 'inspector', 'finance', 'icta', 'noc', 'technician'];
+const MAINT = ['pm', 'noc', 'technician', 'supervisor', 'subcontractor'];
 export const NAV = [
   { grp: 'Overview' },
   { to: '/', label: 'Dashboard', roles: ALL, end: true },
@@ -17,6 +18,10 @@ export const NAV = [
   { grp: 'Quality & finance' },
   { to: '/inspections', label: 'Inspections', roles: ALL },
   { to: '/invoices', label: 'Invoices', roles: ['pm', 'finance', 'icta'] },
+  { grp: 'Maintenance' },
+  { to: '/maintenance/dashboard', label: 'Maintenance overview', roles: ['pm', 'noc'] },
+  { to: '/maintenance', label: 'Fault tickets', roles: MAINT, end: true },
+  { to: '/maintenance/preventive', label: 'Preventive maintenance', roles: MAINT },
   { grp: 'Admin' },
   { to: '/imports', label: 'Data imports (CSV / SAP)', roles: ['pm', 'finance'] },
   { to: '/settings', label: 'Settings & users', roles: ['pm', 'finance'] },

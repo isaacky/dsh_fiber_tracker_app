@@ -1,13 +1,25 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from attachments.views import AttachmentViewSet
 from accounts.views import ChangePasswordView, ForgotPasswordView, MeView, ResetPasswordView, UserViewSet
 from billing.views import InvoiceViewSet, ProjectSettingsView, RateItemViewSet
 from dashboard import views as dash
 from fieldwork.views import DailyLogViewSet, EquipmentViewSet, MaterialViewSet, StockIssueViewSet
 from integrations.views import ImportViewSet
+from maintenance.views import (
+    MaintenanceChoicesView,
+    MaintenanceDashboardView,
+    MaintenancePlanViewSet,
+    MaintenanceVisitViewSet,
+    SlaPolicyViewSet,
+    TicketViewSet,
+)
+from config.mobile import MobileBootstrapView
 from network.views import (
     CountyViewSet,
     HubViewSet,
@@ -33,6 +45,11 @@ router.register("inspections", InspectionViewSet)
 router.register("rate-items", RateItemViewSet)
 router.register("invoices", InvoiceViewSet)
 router.register("imports", ImportViewSet)
+router.register("attachments", AttachmentViewSet)
+router.register("maintenance/tickets", TicketViewSet, basename="ticket")
+router.register("maintenance/sla", SlaPolicyViewSet)
+router.register("maintenance/plans", MaintenancePlanViewSet)
+router.register("maintenance/visits", MaintenanceVisitViewSet, basename="visit")
 
 api = [
     path("auth/token/", TokenObtainPairView.as_view(), name="token"),
@@ -49,6 +66,9 @@ api = [
     path("dashboard/manpower/", dash.ManpowerView.as_view()),
     path("dashboard/costs/", dash.CostsView.as_view()),
     path("dashboard/regions/", dash.RegionStatsView.as_view()),
+    path("maintenance/choices/", MaintenanceChoicesView.as_view()),
+    path("maintenance/dashboard/", MaintenanceDashboardView.as_view()),
+    path("mobile/bootstrap/", MobileBootstrapView.as_view()),
     path("", include(router.urls)),
 ]
 
@@ -56,5 +76,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include(api)),
 ]
+if settings.DEBUG:  # in production nginx serves /media/
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 admin.site.site_header = "Fibre Build Tracker — administration"

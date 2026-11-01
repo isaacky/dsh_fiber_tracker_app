@@ -3,7 +3,7 @@ import { api, useApi, usePaged } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
 import { confirmDialog, ErrorBox, fmt, Loading, Modal, notifyError, PageHead, Pager, Select, toast, useClientPage } from '../components/ui.jsx';
 
-const ROLES = [['pm', 'Project manager'], ['supervisor', 'Site supervisor'], ['subcontractor', 'Subcontractor'], ['inspector', 'Inspector (QA)'], ['finance', 'Finance'], ['icta', 'ICTA (client)']];
+const ROLES = [['pm', 'Project manager'], ['supervisor', 'Site supervisor'], ['subcontractor', 'Subcontractor'], ['inspector', 'Inspector (QA)'], ['finance', 'Finance'], ['icta', 'ICTA (client)'], ['noc', 'NOC / helpdesk'], ['technician', 'Maintenance technician']];
 
 function UserForm({ user: u, onClose, onSaved }) {
   const subs = useApi('/subcontractors/');
@@ -118,6 +118,33 @@ function Regions({ canEdit }) {
   );
 }
 
+function SlaTargets({ canEdit }) {
+  const sla = useApi('/maintenance/sla/');
+  const save = async (r, field, hours) => {
+    const minutes = Math.round(Number(hours) * 60);
+    if (!minutes || minutes === r[field]) return;
+    try { await api(`/maintenance/sla/${r.id}/`, { method: 'PATCH', body: { [field]: minutes } }); toast(`${r.priority.toUpperCase()} target updated`); sla.reload(); } catch (e) { notifyError(e); }
+  };
+  if (sla.error?.status === 403) return null;
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h3>Maintenance targets (SLA)</h3>
+      <div className="hint">Hours from when a fault is reported. Response = technician on site; restoration = service restored. Applies to tickets raised after a change.</div>
+      {!sla.data ? <Loading /> : (
+        <table><thead><tr><th>Priority</th><th className="r">Response (hours)</th><th className="r">Restoration (hours)</th></tr></thead>
+          <tbody>{sla.data.map((r) => (
+            <tr key={`${r.id}-${r.response_minutes}-${r.restore_minutes}`}><td>{r.priority_label}<div className="muted small">{r.notes}</div></td>
+              {['response_minutes', 'restore_minutes'].map((f) => (
+                <td key={f} className="r">{canEdit
+                  ? <input type="number" min="0.25" step="0.25" defaultValue={r[f] / 60} style={{ width: 110, textAlign: 'right' }} onBlur={(e) => save(r, f, e.target.value)} />
+                  : <span className="num">{fmt(r[f] / 60, 1)}</span>}</td>
+              ))}</tr>
+          ))}</tbody></table>
+      )}
+    </div>
+  );
+}
+
 export default function Settings() {
   const { user } = useAuth();
   const isPm = hasRole(user, 'pm');
@@ -164,6 +191,8 @@ export default function Settings() {
       )}
 
       <Regions canEdit={isPm} />
+
+      <SlaTargets canEdit={isPm} />
 
       <div className="card" style={{ marginTop: 14 }}>
         <h3>Contract rate card (KES, excl. VAT)</h3><div className="hint">Used to price invoices. Changes apply to invoices generated afterwards.</div>

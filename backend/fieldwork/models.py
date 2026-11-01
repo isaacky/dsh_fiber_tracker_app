@@ -104,6 +104,7 @@ class DailyLog(models.Model):
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
     review_note = models.CharField(max_length=255, blank=True)
+    client_id = models.UUIDField(null=True, blank=True, unique=True, help_text="Set by the mobile app; makes retries safe")
     history = HistoricalRecords()
 
     class Meta:
@@ -144,6 +145,7 @@ class EquipmentStatus(models.TextChoices):
     CONFIGURED = "configured", "Configured"
     ONLINE = "online", "Online"
     FAULTY = "faulty", "Faulty"
+    RMA = "rma", "Returned to vendor (RMA)"
 
 
 INSTALLED_STATUSES = (EquipmentStatus.INSTALLED, EquipmentStatus.CONFIGURED, EquipmentStatus.ONLINE)

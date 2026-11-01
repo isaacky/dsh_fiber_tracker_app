@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, download, useApi, usePaged } from '../api.js';
+import Attachments from '../components/Attachments.jsx';
 import { hasRole, useAuth } from '../auth.jsx';
 import {
   ask, CORES, coreLabel, dateTime, Empty, ErrorBox, fmt, IconCheck, IconEdit, IconEye, IconX, Loading, Modal, money,
@@ -179,6 +180,7 @@ export function LogDetail({ id, onClose, onChanged }) {
               </tbody>
             </table></div>
           )}
+          <Attachments type="daily_log" id={d.id} canUpload={canEdit || hasRole(user, 'pm', 'supervisor')} />
           {d.history?.length > 0 && (
             <>
               <h3 style={{ margin: '16px 0 8px', fontSize: 14 }}>History</h3>

@@ -69,8 +69,9 @@ class DailyLogSerializer(serializers.ModelSerializer):
             "id", "date", "hub", "hub_code", "hub_name", "subcontractor_name", "activity", "activity_label",
             "core", "km", "casuals", "staff", "notes", "latitude", "longitude", "materials",
             "status", "status_label", "created_by", "created_by_name", "created_at",
-            "reviewed_by", "reviewed_by_name", "reviewed_at", "review_note",
+            "reviewed_by", "reviewed_by_name", "reviewed_at", "review_note", "client_id",
         )
+        extra_kwargs = {"client_id": {"validators": [], "required": False}}
         read_only_fields = ("status", "created_by", "created_at", "reviewed_by", "reviewed_at", "review_note")
 
     def get_created_by_name(self, obj):

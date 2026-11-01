@@ -3,7 +3,7 @@ logs, stock issues, equipment, inspections and invoices. All names are fictional
 
     python manage.py seed_demo            # refuses if hubs already exist
     python manage.py seed_demo --wipe     # deletes operational data and regions first
-Demo logins (password demo1234): pm, finance, inspector, icta, supervisor1-3, sub1-5.
+Demo logins (password demo1234): pm, finance, inspector, icta, noc, tech1-3, supervisor1-3, sub1-5.
 """
 import random
 from datetime import timedelta
@@ -22,6 +22,11 @@ from integrations.models import ImportBatch
 from network.management.commands.setup_defaults import default_region_names
 from network.models import CORES, County, Hub, HubPlan, Institution, InstitutionCategory, Region, Subcontractor
 from quality.models import ChecklistTemplate, Inspection, InspectionResult
+from attachments.models import Attachment
+from maintenance import services as maint
+from maintenance.models import (
+    EquipmentSwap, MaintenancePlan, MaintenanceVisit, SlaPolicy, Ticket, TicketEvent, TicketMaterial, VisitResult,
+)
 from quality.serializers import mark_institutions_connected
 
 D = Decimal
@@ -102,7 +107,8 @@ class Command(BaseCommand):
             self.build()
 
     def wipe(self):
-        for model in (InvoiceLine, Invoice, InspectionResult, Inspection, LogMaterial, DailyLog, StockIssue,
+        for model in (Attachment, VisitResult, MaintenanceVisit, EquipmentSwap, TicketMaterial, TicketEvent, Ticket,
+                      InvoiceLine, Invoice, InspectionResult, Inspection, LogMaterial, DailyLog, StockIssue,
                       ImportBatch, Equipment, Institution, HubPlan, Hub, Material):
             model.objects.all().delete()
         User.objects.filter(is_superuser=False).delete()
@@ -128,6 +134,9 @@ class Command(BaseCommand):
         self.user("icta", Role.ICTA, "ICTA", "Project Office")
         supervisors = [self.user(f"supervisor{i + 1}", Role.SUPERVISOR, n, "Supervisor")
                        for i, n in enumerate(["Brian", "Esther", "Hassan"])]
+        self.noc = self.user("noc", Role.NOC, "Nelly", "Kamau")
+        self.techs = [self.user(f"tech{i + 1}", Role.TECHNICIAN, n, "Technician")
+                      for i, n in enumerate(["Kevin", "Lucy", "Omar"])]
         self.sub_users = {}
         for i, s in enumerate(subs):
             self.sub_users[s.id] = self.user(f"sub{i + 1}", Role.SUBCONTRACTOR, s.contact_person.split()[0],
@@ -278,8 +287,11 @@ class Command(BaseCommand):
                 transition(inv, "approve", pm)
                 transition(inv, "mark_paid", pm, {"payment_reference": f"EFT-{R.randint(100000, 999999)}"})
 
+        self.maintenance_demo(today)
+
         self.stdout.write(self.style.SUCCESS(
             f"Demo data: {Hub.objects.count()} hubs, {Institution.objects.count()} institutions, "
+            f"{Ticket.objects.count()} maintenance tickets, {MaintenanceVisit.objects.count()} PM visits, "
             f"{DailyLog.objects.count()} logs, {Equipment.objects.count()} equipment, "
             f"{Inspection.objects.count()} inspections, {Invoice.objects.count()} invoices. "
             f"Log in as pm / {PASSWORD}"))
@@ -309,3 +321,76 @@ class Command(BaseCommand):
             InspectionResult(inspection=ins, item=it, result="fail" if it.id in fails else "pass",
                              remark="Splice loss above 0.1 dB on 3 joints" if it.id in fails else "")
             for it in items])
+
+    # ------------------------------------------------------------------ maintenance demo
+    def maintenance_demo(self, today):
+        from datetime import datetime, time
+
+        R = self.R
+        tz = timezone.get_current_timezone()
+        plans = list(MaintenancePlan.objects.filter(active=True))
+        hubs = list(maint.maintained_hubs(plans[0])) if plans else []
+        if not hubs:
+            return
+        # preventive: one completed visit in the past, the next one scheduled (some overdue)
+        for plan in plans:
+            items = list(plan.checklist.items.all())
+            for i, hub in enumerate(hubs):
+                tech = self.techs[i % len(self.techs)]
+                done_on = today - timedelta(days=plan.frequency_days - R.randint(-12, 25))
+                v = MaintenanceVisit.objects.create(plan=plan, hub=hub, due_date=done_on, assigned_to=tech)
+                fail = R.random() < .2
+                maint.complete_visit(
+                    v, tech, [{"item": it.id, "result": "fail" if (fail and k == 1) else "pass",
+                               "remark": "UPS battery backup only 40 minutes" if (fail and k == 1) else ""}
+                              for k, it in enumerate(items)],
+                    remarks="Routine visit", at=datetime.combine(done_on, time(10, 30), tzinfo=tz))
+                MaintenanceVisit.objects.create(plan=plan, hub=hub, due_date=done_on + timedelta(days=plan.frequency_days),
+                                                assigned_to=tech)
+        # corrective tickets over the last 45 days
+        sla = {p.priority: p for p in SlaPolicy.objects.all()}
+        faults = [
+            ("fibre_cut", "p1", "Backbone fibre cut near {town} — hub isolated", "third_party"),
+            ("fibre_cut", "p2", "Distribution cable damaged, several schools down", "third_party"),
+            ("equipment", "p3", "ONU not powering at {inst}", "equipment_failure"),
+            ("power", "p2", "Hub on battery — mains failure", "power_outage"),
+            ("config", "p3", "{inst} has link but no internet", "configuration"),
+            ("vandalism", "p2", "Aerial cable stolen on access route", "vandalism"),
+            ("equipment", "p4", "Access point intermittently offline at {inst}", "equipment_failure"),
+        ]
+        for n in range(28):
+            hub = R.choice(hubs)
+            insts = list(hub.institutions.all())
+            inst = R.choice(insts) if insts else None
+            cat, prio, title, cause = R.choice(faults)
+            reported = timezone.now() - timedelta(days=R.uniform(0, 45), minutes=R.randint(0, 600))
+            onu = hub.equipment.filter(type="onu", institution=inst).first() if inst else None
+            t = maint.create_ticket(self.noc, title=title.format(town=hub.name.replace(" Hub", ""), inst=getattr(inst, "name", "an institution")),
+                                    description="Reported by NOC monitoring." if R.random() < .6 else "Caller reported outage.",
+                                    category=cat, priority=prio, source=R.choice(["monitoring", "phone"]), hub=hub,
+                                    institution=inst if prio in ("p3", "p4") else None,
+                                    equipment=onu if cat == "equipment" else None, reported_at=reported)
+            age_h = (timezone.now() - reported).total_seconds() / 3600
+            if age_h < 3 and R.random() < .5:
+                continue  # still unassigned
+            tech = self.techs[n % len(self.techs)]
+            maint.assign(t, tech, self.noc)
+            p = sla[prio]
+            late = R.random() < .2
+            resp = timedelta(minutes=p.response_minutes * (R.uniform(1.1, 1.6) if late else R.uniform(.3, .9)))
+            rest = timedelta(minutes=p.restore_minutes * (R.uniform(1.05, 1.5) if late else R.uniform(.35, .95)))
+            steps = [("en_route", reported + resp * .4), ("on_site", reported + resp), ("resolved", reported + max(rest, resp * 1.2))]
+            for to, when in steps:
+                if when > timezone.now():
+                    break
+                kw = {"resolution": "Spliced damaged section and tested end to end." if cat == "fibre_cut"
+                      else "Fault cleared and service tested with the institution.", "root_cause": cause} if to == "resolved" else {}
+                if to == "resolved" and cat == "equipment" and onu:
+                    maint.swap_equipment(t, tech, onu.id, f"ONU-{R.getrandbits(32):08X}", notes="Dead power supply")
+                if to == "resolved" and cat == "fibre_cut":
+                    maint.add_material(t, tech, Material.objects.get(code="400010"), D(1))
+                    maint.add_material(t, tech, Material.objects.get(code="100048"), D(R.randint(60, 400)))
+                maint.move(t, to, tech, at=when, note="", latitude=hub.latitude, longitude=hub.longitude, **kw)
+            t.refresh_from_db()
+            if t.status == "resolved" and (timezone.now() - t.resolved_at).days >= 1:
+                maint.move(t, "closed", self.noc, at=t.resolved_at + timedelta(hours=R.randint(2, 20)))

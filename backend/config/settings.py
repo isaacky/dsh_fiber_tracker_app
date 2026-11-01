@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     "billing",
     "integrations",
     "dashboard",
+    "attachments",
+    "maintenance",
 ]
 
 MIDDLEWARE = [
@@ -94,7 +96,7 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_URL = "media/"
+MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -147,4 +149,9 @@ EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Fibre Build Tracker <no-reply@localhost>")
 # Where the React app lives — used to build the link in reset emails.
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+
+# ---- Mobile app
+# The app refuses to sync if it is older than this (forces crews to update after breaking changes).
+MOBILE_MIN_VERSION = os.environ.get("MOBILE_MIN_VERSION", "1.0.0")
+DATA_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
 PASSWORD_RESET_TIMEOUT = int(os.environ.get("PASSWORD_RESET_TIMEOUT", str(24 * 3600)))

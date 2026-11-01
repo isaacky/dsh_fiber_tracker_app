@@ -7,6 +7,7 @@ from django.db import transaction
 
 from billing.models import ProjectSettings, RateItem
 from network.models import County, Region
+from maintenance.models import MaintenancePlan, SlaPolicy
 from quality.models import ChecklistItem, ChecklistTemplate
 
 COUNTIES = [
@@ -81,6 +82,38 @@ COMMISSIONING = [
     ("Handover", "User training conducted at institutions"),
 ]
 
+# Preventive-maintenance checklists (edit in the admin site).
+PM_HUB_VISIT = [
+    ("Site & power", "Hub room clean, dry, secure and access-controlled"),
+    ("Site & power", "Mains power and earthing OK; no burn marks or loose cables"),
+    ("Site & power", "UPS self-test passed; battery backup time meets the minimum"),
+    ("Site & power", "Room temperature within range; ventilation / AC working"),
+    ("Active equipment", "OLT alarms reviewed and cleared; firmware at the approved version"),
+    ("Active equipment", "OLT and WAC configuration backed up"),
+    ("Active equipment", "Uplink optical levels within range"),
+    ("Passive", "ODF patching labelled and tidy; dust caps on unused ports"),
+    ("Passive", "Spare equipment and consumables counted"),
+    ("Institutions", "Sample institutions: ONU receive power within -8 to -27 dBm"),
+    ("Institutions", "Sample institutions: access points online, Wi-Fi coverage OK"),
+]
+PM_ROUTE_PATROL = [
+    ("Route", "Route markers present and visible"),
+    ("Route", "No third-party works (road, water, power) threatening the route"),
+    ("Route", "Manholes / handholes intact, covered and not flooded"),
+    ("Aerial", "Aerial cable sag and clearance OK; no damaged or leaning poles"),
+    ("Aerial", "No vegetation touching the aerial cable"),
+    ("Closures", "Splice closures sealed and fixed; slack coils secured"),
+    ("Records", "Changes to the route recorded with GPS points"),
+]
+
+# Response = until technician on site; restoration = until service restored. Placeholders — agree internally.
+SLA_DEFAULTS = [
+    ("p1", 120, 480, "Hub or backbone down"),
+    ("p2", 240, 1440, "Several institutions down"),
+    ("p3", 480, 2880, "One institution down"),
+    ("p4", 1440, 7200, "Degraded or not service-affecting"),
+]
+
 # Placeholder supply & install rates (KES, excl. VAT) — replace with the contract BoQ.
 RATES = [
     ("CORE_96", "Supply & install 96-core fibre", "km", "420000"),
@@ -113,6 +146,24 @@ class Command(BaseCommand):
                 t = ChecklistTemplate.objects.create(kind=kind, name=name, version=1, active=True)
                 ChecklistItem.objects.bulk_create(
                     [ChecklistItem(template=t, order=i + 1, section=s, text=x) for i, (s, x) in enumerate(items)])
+        for kind, name, items in (("preventive", "Hub site visit", PM_HUB_VISIT),
+                                  ("preventive", "Fibre route patrol", PM_ROUTE_PATROL)):
+            if not ChecklistTemplate.objects.filter(kind=kind, name=name).exists():
+                t = ChecklistTemplate.objects.create(kind=kind, name=name, version=1, active=True)
+                ChecklistItem.objects.bulk_create(
+                    [ChecklistItem(template=t, order=i + 1, section=s, text=x) for i, (s, x) in enumerate(items)])
+        for priority, resp, restore, notes in SLA_DEFAULTS:
+            SlaPolicy.objects.get_or_create(priority=priority, defaults={
+                "response_minutes": resp, "restore_minutes": restore, "notes": notes})
+        if not MaintenancePlan.objects.exists():
+            MaintenancePlan.objects.create(
+                name="Quarterly hub site visit", frequency_days=90,
+                checklist=ChecklistTemplate.objects.get(kind="preventive", name="Hub site visit"),
+                description="Power, UPS, OLT/WAC health, configuration backup, sample institutions.")
+            MaintenancePlan.objects.create(
+                name="Monthly fibre route patrol", frequency_days=30,
+                checklist=ChecklistTemplate.objects.get(kind="preventive", name="Fibre route patrol"),
+                description="Walk/drive the route; check markers, manholes, aerial sections and third-party works.")
         for code, desc, unit, rate in RATES:
             RateItem.objects.get_or_create(code=code, defaults={"description": desc, "unit": unit, "rate": Decimal(rate)})
         ProjectSettings.load()
