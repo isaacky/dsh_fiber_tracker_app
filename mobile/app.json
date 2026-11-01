@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Fibre Field",
+    "slug": "fibre-field",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "ke.co.fibretracker.field",
+      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+    },
+    "plugins": [
+      ["expo-image-picker", { "cameraPermission": "The app uses the camera to take site photos for build logs, inspections and maintenance jobs." }],
+      ["expo-location", { "locationWhenInUsePermission": "The app records where build logs and maintenance work happen." }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+    ]
+  }
+}

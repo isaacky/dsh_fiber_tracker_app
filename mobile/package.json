@@ -1,0 +1,13 @@
+{
+  "name": "fibre-tracker-field",
+  "version": "1.0.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "deps": "expo install react react-native expo-status-bar expo-sqlite expo-secure-store expo-location expo-image-picker expo-image-manipulator expo-build-properties react-native-svg",
+    "start": "expo start",
+    "android": "expo start --android",
+    "build:apk": "eas build -p android --profile preview"
+  },
+  "dependencies": {}
+}

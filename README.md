@@ -23,8 +23,11 @@ fibre-tracker/
 │   ├── billing/        rate card, project settings, invoices + workflow (services.py)
 │   ├── integrations/   CSV importers, SAP connector stub, sync_sap command
 │   ├── dashboard/      aggregate endpoints for the dashboards
+│   ├── maintenance/    fault tickets (SLA targets, timeline, swaps), preventive plans & visits
+│   ├── attachments/    photos & signatures for logs, inspections, tickets and visits
 │   └── tests/          tests for the rules money and sign-off depend on
 ├── frontend/           React web app
+├── mobile/             Android field app (Expo) — see mobile/README.md
 └── docker-compose.yml  PostgreSQL + API + web (production-like)
 ```
 
@@ -73,6 +76,34 @@ cd ../frontend && npm install                 # picks up new packages (e.g. Leaf
 | Inspector (QA) | All hubs | Run pre-commissioning / commissioning checklists |
 | Finance | Everything, including costs | Import SAP CSVs, edit rate card, generate/submit invoices, mark paid |
 | ICTA (client) | Progress, inspections, submitted invoices — **never internal costs** | Approve or reject invoices |
+
+## Maintenance (internal)
+
+Maintenance covers commissioned hubs and their equipment, and is for internal use only (ICTA has no access).
+
+**Fault tickets:**
+- The NOC/helpdesk raises a ticket with a priority, P1 to P4.
+- The **SLA targets** in Settings set two deadlines from the time the fault was reported: be on site by, and restore by.
+- The ticket moves through: assigned → en route → on site → service restored (with root cause) → closed by the NOC. Every step is kept on a timeline, with time and GPS.
+- Technicians record the materials they use and swap faulty units by serial number. The removed unit is marked *faulty*.
+
+**Preventive maintenance:**
+- Each plan has a checklist and a frequency (e.g. a quarterly hub visit, a monthly route patrol).
+- Visits are scheduled automatically for every commissioned hub. Run `python manage.py generate_pm_visits` daily, or use the button on the Preventive page.
+- Any failed check raises a P4 follow-up ticket.
+
+**Dashboard (PM/NOC):**
+- % of tickets restored and reached within target,
+- average time to restore,
+- tickets raised vs restored,
+- root causes and repeat-fault hubs,
+- preventive visits completed.
+
+**New roles:**
+- **NOC / helpdesk:** raises, assigns and closes tickets, and manages plans.
+- **Maintenance technician:** sees and works only the jobs assigned to them.
+
+Demo logins: `noc`, `tech1`–`tech3`.
 
 ## Email (password reset)
 
@@ -162,7 +193,7 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 
 ## Next phases
 
-1. **Field app** (React Native / Expo): offline daily logs with GPS and photos, and offline checklists, syncing to these same endpoints.
+1. ~~Field app~~ — done: see `mobile/`. Next for the app: barcode scanning of serial numbers, and push notifications for new tickets.
 2. **Maps:** add PostGIS, then route lines and institution points on a map view.
 3. Server-side PDF invoices and inspection certificates, with signatures.
 4. Live SAP sync, plus optional posting of consumption back to SAP against WBS elements.
