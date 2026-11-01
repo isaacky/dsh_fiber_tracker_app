@@ -159,6 +159,10 @@ class DailyLogViewSet(IdempotentCreateMixin, viewsets.ModelViewSet):
         if status == LogStatus.REJECTED and not log.review_note:
             raise serializers.ValidationError({"note": "Give a reason when rejecting a log."})
         log.save()
+        if status == LogStatus.REJECTED:
+            from notifications import hooks
+
+            hooks.safe(hooks.log_rejected, log, request.user)
         return Response(self.get_serializer(log).data)
 
     @action(detail=True, methods=["post"])

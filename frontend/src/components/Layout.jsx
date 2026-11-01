@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { api } from '../api.js';
 import { hasRole, useAuth } from '../auth.jsx';
@@ -60,10 +60,42 @@ function ChangePassword({ onClose }) {
   );
 }
 
+/** Unread count, refreshed every minute, when the tab regains focus and when the inbox changes. */
+function useUnread() {
+  const [n, setN] = useState(0);
+  const last = useRef(null);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await api('/notifications/unread_count/');
+        if (!alive) return;
+        if (last.current !== null && r.unread > last.current) {
+          const latest = await api('/notifications/', { params: { unread: 1, page_size: 1 } });
+          if (alive && latest.results?.[0]) toast(latest.results[0].title, 'info');
+        }
+        last.current = r.unread;
+        setN(r.unread);
+      } catch { /* offline or signed out: try again next time */ }
+    };
+    load();
+    const t = setInterval(load, 60000);
+    window.addEventListener('focus', load);
+    window.addEventListener('fbt:notifications-changed', load);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('focus', load); window.removeEventListener('fbt:notifications-changed', load); };
+  }, []);
+  return n;
+}
+
 export default function Layout() {
   const { user, logout } = useAuth();
   const [pwOpen, setPwOpen] = useState(false);
-  const items = [];
+  const unread = useUnread();
+  const items = [
+    <NavLink key="/notifications" to="/notifications" className="nav-notif">
+      Notifications{unread > 0 && <span className="badge" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
+    </NavLink>,
+  ];
   let pending = null;
   NAV.forEach((n) => {
     if (n.grp) { pending = n.grp; return; }

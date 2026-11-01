@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from accounts.permissions import CostFieldsMixin
 from network.scoping import hubs_for
+from notifications import hooks
 
 from .models import BUILD_ACTIVITIES, DailyLog, Equipment, LogMaterial, Material, StockIssue
 
@@ -113,6 +114,7 @@ class DailyLogSerializer(serializers.ModelSerializer):
         log = DailyLog.objects.create(created_by=self.context["request"].user, **validated)
         for m in materials:
             LogMaterial.objects.create(log=log, **m)
+        hooks.safe(hooks.log_recorded, log)
         return log
 
     @transaction.atomic
@@ -125,6 +127,7 @@ class DailyLogSerializer(serializers.ModelSerializer):
             instance.materials.all().delete()
             for m in materials:
                 LogMaterial.objects.create(log=instance, **m)
+        hooks.safe(hooks.log_recorded, instance)
         return instance
 
 

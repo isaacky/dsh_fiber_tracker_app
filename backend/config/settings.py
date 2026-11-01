@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "integrations",
     "dashboard",
     "attachments",
+    "notifications",
     "maintenance",
 ]
 
@@ -156,3 +157,15 @@ FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 MOBILE_MIN_VERSION = os.environ.get("MOBILE_MIN_VERSION", "1.0.0")
 DATA_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
 PASSWORD_RESET_TIMEOUT = int(os.environ.get("PASSWORD_RESET_TIMEOUT", str(24 * 3600)))
+
+
+# ---------------------------------------------------------------- notifications (email + SMS)
+# SMS_BACKEND: console (prints SMS in the terminal) | africastalking | disabled
+SMS_BACKEND = os.environ.get("SMS_BACKEND", "console")
+AT_USERNAME = os.environ.get("AT_USERNAME", "")          # Africa's Talking app username ("sandbox" for testing)
+AT_API_KEY = os.environ.get("AT_API_KEY", "")
+AT_SENDER_ID = os.environ.get("AT_SENDER_ID", "")        # approved alphanumeric sender ID, optional
+AT_SANDBOX = os.environ.get("AT_SANDBOX", "0") == "1"
+SMS_QUIET_HOURS = os.environ.get("SMS_QUIET_HOURS", "21:00-06:30")  # non-urgent SMS wait until morning; "" = off
+NOTIFY_DIGEST_HOUR = int(os.environ.get("NOTIFY_DIGEST_HOUR", "17"))
+NOTIFICATIONS_ASYNC = os.environ.get("NOTIFICATIONS_ASYNC", "1") == "1"  # send in a background thread

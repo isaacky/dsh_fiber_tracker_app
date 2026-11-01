@@ -117,6 +117,9 @@ class InspectionSerializer(serializers.ModelSerializer):
         InspectionResult.objects.bulk_create([InspectionResult(inspection=inspection, **r) for r in results])
         if inspection.kind == InspectionKind.COMMISSIONING and inspection.outcome == Outcome.PASSED:
             mark_institutions_connected(inspection.hub, inspection.date)
+        from notifications import hooks
+
+        hooks.safe(hooks.inspection_recorded, inspection)
         return inspection
 
 

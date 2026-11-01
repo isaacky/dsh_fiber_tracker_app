@@ -29,6 +29,7 @@ from network.views import (
     SubcontractorViewSet,
 )
 from quality.views import ChecklistTemplateViewSet, InspectionViewSet
+from notifications.views import NotificationViewSet
 
 router = DefaultRouter()
 router.register("users", UserViewSet)
@@ -53,6 +54,7 @@ router.register("maintenance/tickets", TicketViewSet, basename="ticket")
 router.register("maintenance/sla", SlaPolicyViewSet)
 router.register("maintenance/plans", MaintenancePlanViewSet)
 router.register("maintenance/visits", MaintenanceVisitViewSet, basename="visit")
+router.register("notifications", NotificationViewSet, basename="notification")
 
 api = [
     path("auth/token/", TokenObtainPairView.as_view(), name="token"),

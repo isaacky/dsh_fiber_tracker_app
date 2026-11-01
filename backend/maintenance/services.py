@@ -60,6 +60,9 @@ def create_ticket(user, **data):
     t.save(update_fields=["number"])
     TicketEvent.objects.create(ticket=t, by=user, status=t.status, at=t.reported_at,
                                note=f"Ticket raised ({t.get_source_display()}). {t.get_priority_display()}")
+    from notifications import hooks
+
+    hooks.safe(hooks.ticket_created, t)
     if t.assigned_to_id:
         assign(t, t.assigned_to, user)
     return t
@@ -78,6 +81,9 @@ def assign(ticket, assignee, by, note=""):
     ticket.save()
     TicketEvent.objects.create(ticket=ticket, by=by, status=ticket.status,
                                note=f"Assigned to {assignee}. {note}".strip())
+    from notifications import hooks
+
+    hooks.safe(hooks.ticket_assigned, ticket, by)
     return ticket
 
 
@@ -122,6 +128,10 @@ def move(ticket, to, user, *, at=None, note="", latitude=None, longitude=None, r
     ticket.save()
     TicketEvent.objects.create(ticket=ticket, by=user, status=to, at=when, note=note or "",
                                latitude=latitude or None, longitude=longitude or None, client_id=client_id)
+    if to == S.RESOLVED:
+        from notifications import hooks
+
+        hooks.safe(hooks.ticket_resolved, ticket, user)
     return ticket
 
 

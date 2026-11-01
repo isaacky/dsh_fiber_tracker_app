@@ -126,4 +126,7 @@ def transition(invoice, action, user, data=None):
         invoice.paid_at, invoice.payment_reference = now, ref
     invoice.status = dst
     invoice.save()
+    from notifications import hooks
+
+    hooks.safe(hooks.invoice_moved, invoice, action, user)
     return invoice

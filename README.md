@@ -25,6 +25,8 @@ fibre-tracker/
 │   ├── dashboard/      aggregate endpoints for the dashboards
 │   ├── maintenance/    fault tickets (SLA targets, timeline, swaps), preventive plans & visits
 │   ├── attachments/    photos & signatures for logs, inspections, tickets and visits
+│   ├── notifications/  in-app inbox, email + SMS (Africa's Talking), preferences, SLA warnings
+│   ├── documents/      PDF invoices and inspection certificates
 │   └── tests/          tests for the rules money and sign-off depend on
 ├── frontend/           React web app
 ├── mobile/             Android field app (Expo) — see mobile/README.md
@@ -140,6 +142,48 @@ PDFs are generated on the server (reportlab), so every copy looks the same.
 
 Endpoints: `invoices/{id}/pdf/`, `inspections/{id}/certificate/` (`?photos=0` leaves out the photo page), `settings/logo/` (POST a file / DELETE).
 
+## Notifications (in-app, email, SMS)
+
+Every user has a **Notifications** inbox (top of the menu, with an unread count). On that page each person chooses which messages also come by **email** or **SMS**, and enters their mobile number.
+
+| Message | Goes to | Default |
+|---|---|---|
+| Build log rejected | the person who recorded it | email + SMS |
+| Daily list of logs awaiting approval (after 17:00) | supervisors (their hubs), PM | email |
+| Hub fully built, ready for pre-commissioning | inspectors, PM, hub supervisor | email + SMS |
+| Passed pre-commissioning, ready for commissioning | inspectors, PM | email + SMS |
+| Inspection failed (with the failed items) | hub supervisor, subcontractor, PM | email + SMS |
+| Commissioned, ready to invoice | finance, PM | email |
+| Invoice submitted | ICTA | email |
+| Invoice approved / rejected / paid | finance, PM, whoever generated it | email (+ SMS for approved/rejected) |
+| P1/P2 fault raised | NOC, PM | email + SMS (urgent) |
+| Job assigned | the technician | email + SMS (urgent) |
+| Ticket restored, waiting to close | NOC | email |
+| SLA warning: 1 h before the restore target, and when it's missed | NOC, the technician, PM when missed | email + SMS (urgent) |
+
+**How the rules work:**
+- **No repeats:** each event is sent once per person.
+- **Quiet hours:** non-urgent SMS created between 21:00 and 06:30 wait until the morning. Change this with `SMS_QUIET_HOURS`, or set it to empty to turn quiet hours off.
+- **Retries:** a failed email or SMS is retried up to 5 times. Every attempt is logged in Admin → Deliveries.
+- **Nothing is blocked:** a notification problem never stops a log, an inspection, an invoice or a ticket from saving.
+
+**Schedule this every 5 minutes** (cron, systemd timer or Windows Task Scheduler). It sends retries and held SMS, the SLA warnings and the daily digest:
+```
+*/5 * * * *  cd /srv/fibre-tracker/backend && .venv/bin/python manage.py run_notifications
+```
+`python manage.py run_notifications --digest-now` sends today's approvals digest straight away.
+
+**Turning on SMS (Africa's Talking):**
+1. Create an account at africastalking.com. Test with the sandbox first: `AT_USERNAME=sandbox` and `AT_SANDBOX=1`.
+2. For live SMS, create an app, top up airtime, and apply for an alphanumeric **sender ID** (e.g. `FIBRETRACK`). Approval by the networks takes a few days.
+3. Set the environment variables, then restart:
+```
+SMS_BACKEND=africastalking   AT_USERNAME=<app username>   AT_API_KEY=<api key>   AT_SENDER_ID=FIBRETRACK
+```
+Until then `SMS_BACKEND=console` (the default) prints each SMS in the `runserver` terminal. Use **Send me a test message** on the Notifications page to check email and SMS end to end.
+
+Email uses the same settings as password reset (below).
+
 ## Email (password reset)
 
 Users can reset a forgotten password from the sign-in page. They get an emailed link that works once and expires after 24 hours. The PM can also send a reset link from **Settings → Users**, and signed-in users can change their own password from the sidebar.
@@ -233,4 +277,4 @@ The SAP sync feeds the same importers as the CSV uploads, so the same validation
 2. ~~Route lines on maps~~ — done (KML/KMZ/GPX/GeoJSON import). Later: PostGIS for spatial queries such as distance from a fault to the nearest closure.
 3. ~~PDF invoices and inspection certificates~~ — done. Later: a QR code on certificates for online verification, and sending invoices to ICTA by email.
 4. Live SAP sync, plus optional posting of consumption back to SAP against WBS elements.
-5. Notifications by SMS or email: logs awaiting approval, hubs ready for inspection, invoices approved.
+5. ~~Notifications by SMS or email~~ — done. Later: push notifications in the phone app.
