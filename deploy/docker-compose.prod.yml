@@ -5,7 +5,7 @@
 #   web        Caddy: HTTPS (automatic Let's Encrypt certificate), the React app, static files, photos
 #   api        Django + gunicorn
 #   scheduler  notifications every 5 min, SLA warnings, daily digest, preventive-visit generation
-#   db         PostgreSQL 16
+#   db         PostgreSQL 17 (the backup service uses the same version: pg_dump must not be older than the server)
 #   backup     nightly database dump + weekly photo archive into ./backups
 name: fibre-tracker
 
@@ -31,7 +31,7 @@ x-app: &app
 
 services:
   db:
-    image: postgres:16
+    image: postgres:17
     environment:
       POSTGRES_DB: fibre
       POSTGRES_USER: fibre
@@ -92,7 +92,7 @@ services:
     logging: *logs
 
   backup:
-    image: postgres:16
+    image: postgres:17
     environment:
       PGHOST: db
       PGUSER: fibre

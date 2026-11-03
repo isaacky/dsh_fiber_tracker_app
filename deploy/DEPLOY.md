@@ -148,7 +148,7 @@ cd deploy && ./update.sh
 | `web` | Caddy: gets and renews the HTTPS certificate, serves the web app, static files and photos, and passes `/api` and `/admin` to Django |
 | `api` | Django + gunicorn. Applies database changes on start |
 | `scheduler` | `run_scheduler`: notifications every 5 minutes (retries, SMS held overnight, SLA warnings, the 17:00 approvals digest) and preventive-visit generation nightly |
-| `db` | PostgreSQL 16, data in the `pgdata` volume |
+| `db` | PostgreSQL 17, data in the `pgdata` volume |
 | `backup` | nightly database dump and weekly photo archive into `deploy/backups/` |
 
 **Testing the stack on your own computer:** set `DOMAIN=localhost` in `.env` and open `https://localhost`. The browser warns about the certificate the first time, because Caddy uses its own local certificate for `localhost`.

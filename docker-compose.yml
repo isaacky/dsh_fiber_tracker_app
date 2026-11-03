@@ -1,0 +1,50 @@
+# Production-like stack: PostgreSQL + Django API (gunicorn) + React build served by nginx.
+#   docker compose up --build      ->  http://localhost:8080
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: fibre
+      POSTGRES_USER: fibre
+      POSTGRES_PASSWORD: fibre   # change for any shared environment
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://fibre:fibre@db:5432/fibre
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: change-me-to-a-long-random-string
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
+      DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:8080
+      CORS_ALLOWED_ORIGINS: http://localhost:8080
+      # SAP_BASE_URL: https://sap.example.co.ke/sap/opu/odata/sap
+      # SAP_USER: ...
+      # SAP_PASSWORD: ...
+    depends_on:
+      - db
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py setup_defaults &&
+             python manage.py generate_pm_visits &&
+             python manage.py collectstatic --noinput &&
+             gunicorn config.wsgi -b 0.0.0.0:8000 -w 3"
+    volumes:
+      - static:/app/staticfiles
+      - media:/app/media
+
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    volumes:
+      - static:/usr/share/nginx/static:ro
+      - media:/usr/share/nginx/media:ro
+
+volumes:
+  pgdata:
+  static:
+  media:
