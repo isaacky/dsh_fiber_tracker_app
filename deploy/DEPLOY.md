@@ -43,8 +43,8 @@ sudo mkdir -p /srv && sudo chown $USER /srv && cd /srv
 git clone <your repository URL> fibre-tracker        # or copy the folder with scp/rsync
 cd fibre-tracker/deploy
 cp .env.example .env
-openssl rand -hex 24      # paste as POSTGRES_PASSWORD
-openssl rand -hex 32      # paste as DJANGO_SECRET_KEY
+openssl rand -hex 24      # paste as POSTGRES_PASSWORD   58dafc9463c1e3c422bd759d1e635f9bcbd7536d4304203c
+openssl rand -hex 32      # paste as DJANGO_SECRET_KEY   1bda37763cb6410e601a6815ce5894eecc919217fa35c50dc922d3f2877ecdf9
 nano .env                 # DOMAIN, ACME_EMAIL, the two secrets, email settings
 ```
 
