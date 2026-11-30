@@ -1,4 +1,4 @@
-services:
+
   x-lan-env: &lan-env
     DJANGO_CSRF_TRUSTED_ORIGINS: "http://${DOMAIN}"
     CORS_ALLOWED_ORIGINS: "http://${DOMAIN}"
