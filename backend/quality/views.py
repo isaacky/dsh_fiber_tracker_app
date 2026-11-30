@@ -6,7 +6,8 @@ from config.mixins import IdempotentCreateMixin
 from network.scoping import filter_by_hub_scope, hubs_for
 from network.services import HubStatus, hub_summaries
 
-from .models import ChecklistTemplate, Inspection
+from .models import ChecklistTemplate, Inspection, InspectionKind
+from .precommissioning import build_summary, equipment_sheet
 from .serializers import ChecklistTemplateSerializer, InspectionSerializer
 
 
@@ -23,7 +24,7 @@ class ChecklistTemplateViewSet(viewsets.ReadOnlyModelViewSet):
 class InspectionViewSet(IdempotentCreateMixin, mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     """Append-only: inspections can be created and read, never edited or deleted via the API."""
 
-    queryset = Inspection.objects.select_related("hub").prefetch_related("results__item")
+    queryset = Inspection.objects.select_related("hub").prefetch_related("results__item", "equipment_checks")
     serializer_class = InspectionSerializer
     write_roles = ("pm", "inspector")
     filterset_fields = ("hub", "kind", "outcome")
@@ -43,6 +44,25 @@ class InspectionViewSet(IdempotentCreateMixin, mixins.CreateModelMixin, viewsets
         photos = request.query_params.get("photos", "1") not in ("0", "false", "no")
         return pdf_response(render_certificate(inspection_data(ins, include_photos=photos)),
                             f"{certificate_number(ins)}.pdf")
+
+    @action(detail=False)
+    def prepare(self, request):
+        """Everything the inspection form shows for one hub: the active checklist, the fibre built per core and
+        (pre-commissioning) every institution with the equipment installed there."""
+        from rest_framework.exceptions import ValidationError
+
+        kind = request.query_params.get("kind", InspectionKind.PRE_COMMISSIONING)
+        hub = hubs_for(request.user).filter(pk=request.query_params.get("hub") or 0).select_related("county").first()
+        if not hub:
+            raise ValidationError({"hub": "Choose one of your hubs."})
+        template = ChecklistTemplate.objects.filter(kind=kind, active=True).order_by("-version").first()
+        return Response({
+            "hub": {"id": hub.id, "code": hub.code, "name": hub.name, "county": hub.county.name},
+            "kind": kind,
+            "template": ChecklistTemplateSerializer(template).data if template else None,
+            "build_summary": build_summary(hub),
+            "equipment": equipment_sheet(hub) if kind == InspectionKind.PRE_COMMISSIONING else [],
+        })
 
     @action(detail=False)
     def queue(self, request):

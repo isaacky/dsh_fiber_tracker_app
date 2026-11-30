@@ -3,11 +3,16 @@ from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, PageBreak, Spacer, Table, TableStyle
 
 from .common import (
-    BAD, BOLD, BODY, GOOD, H2, SMALL, SOFT, WIDTH, P, PM, build_pdf, esc, info_grid, letterhead,
+    BAD, BOLD, BODY, GOOD, H2, INK, SMALL, SOFT, WIDTH, P, PM, build_pdf, esc, info_grid, letterhead,
     photo_flowable, signature_block, table,
 )
 
 RESULT = {"pass": ("Pass", GOOD), "fail": ("Fail", BAD), "na": ("N/A", None)}
+
+
+def _equipment_fails(d):
+    eq = d.get("equipment") or {}
+    return (eq.get("total") or 0) - (eq.get("ok") or 0)
 
 
 def statement(d):
@@ -15,7 +20,7 @@ def statement(d):
     where = f"hub {hub['name']} ({hub['code']}), {hub['county']} County"
     if d["outcome"] != "passed":
         return (f"The {d['kind_label'].lower()} inspection of {where} on {d['date']} did NOT pass. "
-                f"{d['counts']['fail']} item(s) failed and must be corrected before the hub is re-inspected. "
+                f"{d['counts']['fail'] + _equipment_fails(d)} item(s) failed and must be corrected before the hub is re-inspected. "
                 "This report is not a certificate.")
     if d["kind"] == "pre_commissioning":
         return (f"This is to certify that the fibre network of {where} has been inspected against the "
@@ -59,6 +64,50 @@ def render_certificate(d):
     if d.get("previous"):
         story.append(P(f"Re-inspection: the previous {d['kind_label'].lower()} inspection on "
                        f"{d['previous']['date']} ({d['previous']['number']}) failed.", SMALL))
+
+    bs = d.get("build_summary")
+    if bs and bs.get("cores"):
+        rows = [["Core", "Design km", "Built km", "Approved km", "Built %"]]
+        for r in bs["cores"]:
+            rows.append([r["label"], f"{r['design_km']:,.3f}", f"{r['built_km']:,.3f}", f"{r['approved_km']:,.3f}",
+                         "—" if r.get("pct") is None else f"{r['pct']:.1f}%"])
+        t = bs["total"]
+        rows.append(["All cores", f"{t['design_km']:,.3f}", f"{t['built_km']:,.3f}", f"{t['approved_km']:,.3f}",
+                     "—" if t.get("pct") is None else f"{t['pct']:.1f}%"])
+        last = len(rows) - 1
+        story += [PM("<b>Fibre built</b>", H2),
+                  table(rows, [WIDTH * 0.28] + [WIDTH * 0.18] * 4, extra=[
+                      ("ALIGN", (1, 0), (-1, -1), "RIGHT"), ("FONT", (0, last), (-1, last), "Helvetica-Bold", 8.5),
+                      ("LINEABOVE", (0, last), (-1, last), 0.8, INK)])]
+
+    eq = d.get("equipment")
+    if eq is not None:
+        story.append(PM(f"<b>Institutions and equipment</b> — {eq['ok']} of {eq['total']} unit(s) installed, "
+                        "powered, configured and tested", H2))
+        if eq["groups"]:
+            yes = lambda v: "Yes" if v else "NO"  # noqa: E731
+            rows = [["Place", "Equipment", "Serial", "Installed", "Powered", "Configured", "Tested", "Remark"]]
+            extra = []
+            for g in eq["groups"]:
+                for k, e in enumerate(g["equipment"]):
+                    rows.append([P(g["name"], SMALL) if k == 0 else "", P(f"{e['type']} {e['model']}", SMALL),
+                                 P(e["serial"], SMALL), yes(e["installed"]), yes(e["powered"]),
+                                 yes(e["configured"]), yes(e["tested"]), P(e["remark"], SMALL)])
+                    r = len(rows) - 1
+                    for col, key in ((3, "installed"), (4, "powered"), (5, "configured"), (6, "tested")):
+                        extra += [("TEXTCOLOR", (col, r), (col, r), GOOD if e[key] else BAD)]
+                        if not e[key]:
+                            extra += [("FONT", (col, r), (col, r), "Helvetica-Bold", 8)]
+            w = [32 * mm, 30 * mm, 30 * mm, 15 * mm, 15 * mm, 17 * mm, 13 * mm]
+            w.append(WIDTH - sum(w))
+            story.append(table(rows, w, extra=extra + [("FONT", (3, 1), (6, -1), "Helvetica", 7.5),
+                                                       ("ALIGN", (3, 0), (6, -1), "CENTER"),
+                                                       ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 7)]))
+        else:
+            story.append(P("No equipment was registered as installed on this hub.", SMALL))
+        if eq["without_equipment"]:
+            names = ", ".join(eq["without_equipment"][:40]) + (" …" if len(eq["without_equipment"]) > 40 else "")
+            story.append(P(f"Institutions with no equipment registered ({len(eq['without_equipment'])}): {names}", SMALL))
 
     story.append(PM("<b>Checklist results</b>", H2))
     rows = [["#", "Check", "Result", "Remark"]]

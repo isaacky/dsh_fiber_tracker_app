@@ -86,14 +86,19 @@ def inspection_recorded(ins):
     hub = ins.hub
     if ins.outcome == "failed":
         fails = [r for r in ins.results.select_related("item") if r.result == "fail"]
-        detail = "\n".join(f"- {r.item.text}: {r.remark}" for r in fails)
+        lines = [f"- {r.item.text}: {r.remark}" for r in fails]
+        for c in ins.equipment_checks.all():
+            if not c.ok:
+                missing = ", ".join(s for s in ("installed", "powered", "configured", "tested") if not getattr(c, s))
+                lines.append(f"- {c.equipment_type.upper()} {c.serial} at {c.institution_name or 'the hub site'}: "
+                             f"not {missing} — {c.remark}")
+        first = fails[0].item.text if fails else (lines[0][2:] if lines else "")
         notify(hub_team(hub) + users_with_roles("pm"), "inspection_failed",
                f"{ins.get_kind_display()} failed — {hub.name}",
                body=f"The {ins.get_kind_display().lower()} inspection of {_hub(hub)} on {ins.date} failed "
-                    f"({len(fails)} item(s)):\n\n{detail}\n\nFix these and ask for a re-inspection.",
+                    f"({len(lines)} item(s)):\n\n" + "\n".join(lines) + "\n\nFix these and ask for a re-inspection.",
                link=f"/hubs/{hub.pk}", key=f"ins:{ins.pk}",
-               sms=f"{ins.get_kind_display()} FAILED at {_hub(hub)}: {len(fails)} item(s). "
-                   f"{fails[0].item.text if fails else ''}"[:300])
+               sms=f"{ins.get_kind_display()} FAILED at {_hub(hub)}: {len(lines)} item(s). {first}"[:300])
     elif ins.kind == "pre_commissioning":
         notify(users_with_roles("inspector", "pm"), "hub_ready_commissioning",
                f"{hub.name} passed pre-commissioning — ready for commissioning",

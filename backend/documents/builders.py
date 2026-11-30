@@ -99,6 +99,25 @@ def invoice_data(invoice):
     }
 
 
+def _equipment_groups(inspection):
+    """Equipment checks grouped by place (hub site first), plus institutions that had nothing installed."""
+    checks = list(inspection.equipment_checks.all())
+    if inspection.kind != "pre_commissioning":
+        return None
+    groups = {}
+    for c in checks:
+        g = groups.setdefault(c.institution_name, [])
+        g.append({"type": c.equipment_type.upper(), "model": c.model, "serial": c.serial, "installed": c.installed,
+                  "powered": c.powered, "configured": c.configured, "tested": c.tested, "remark": c.remark,
+                  "ok": c.ok})
+    out = [{"name": name or "Hub site", "equipment": rows} for name, rows in
+           sorted(groups.items(), key=lambda kv: (kv[0] != "", kv[0]))]
+    with_kit = {c.institution_id for c in checks if c.institution_id}
+    empty = [i.name for i in inspection.hub.institutions.order_by("name") if i.id not in with_kit]
+    return {"groups": out, "without_equipment": empty,
+            "ok": sum(1 for c in checks if c.ok), "total": len(checks)}
+
+
 def inspection_data(inspection, include_photos=True):
     from attachments.models import Attachment, AttachmentKind, TargetType
     from quality.models import Inspection, Outcome
@@ -143,6 +162,8 @@ def inspection_data(inspection, include_photos=True):
         "client_representative": inspection.client_representative, "counts": counts, "sections": sections,
         "remarks": inspection.remarks, "signatures": signatures, "photos": photos,
         "institutions_connected": hub.institutions.filter(connected=True).count(),
+        "build_summary": inspection.build_summary or None,
+        "equipment": _equipment_groups(inspection),
         "previous": {"date": prev.date.isoformat(), "number": certificate_number(prev)} if prev else None,
         "generated_at": _local(timezone.now()),
     }

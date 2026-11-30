@@ -53,6 +53,8 @@ class Inspection(models.Model):
     remarks = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     client_id = models.UUIDField(null=True, blank=True, unique=True, help_text="Set by the mobile app; makes retries safe")
+    build_summary = models.JSONField(default=dict, blank=True,
+                                     help_text="Design / built / approved km per core at the time of the inspection")
 
     class Meta:
         ordering = ["-date", "-id"]
@@ -72,3 +74,29 @@ class InspectionResult(models.Model):
 
     class Meta:
         ordering = ["item__order"]
+
+
+class InspectionEquipmentCheck(models.Model):
+    """One installed unit checked during pre-commissioning. Type, model, serial and place are copied in,
+    so the record stays as inspected even if the unit is later swapped."""
+
+    inspection = models.ForeignKey(Inspection, on_delete=models.CASCADE, related_name="equipment_checks")
+    equipment = models.ForeignKey("fieldwork.Equipment", null=True, on_delete=models.SET_NULL, related_name="+")
+    institution = models.ForeignKey("network.Institution", null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    institution_name = models.CharField(max_length=200, blank=True, help_text="Empty = at the hub site")
+    equipment_type = models.CharField(max_length=10)
+    model = models.CharField(max_length=120, blank=True)
+    serial = models.CharField(max_length=80)
+    installed = models.BooleanField(default=False)
+    powered = models.BooleanField(default=False)
+    configured = models.BooleanField(default=False)
+    tested = models.BooleanField(default=False)
+    remark = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["institution_name", "equipment_type", "serial"]
+
+    @property
+    def ok(self):
+        return self.installed and self.powered and self.configured and self.tested

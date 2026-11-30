@@ -50,13 +50,6 @@ def default_region_names(county_name):
 
 
 PRE_COMMISSIONING = [
-    ("Civil works", "Route built as per approved design and wayleave"),
-    ("Civil works", "Trench depth at least 1.2 m (0.9 m in rock) verified at sample points"),
-    ("Civil works", "HDPE duct laid with warning tape 300 mm above the duct"),
-    ("Civil works", "Manholes / handholes at specified spacing and properly covered"),
-    ("Civil works", "Aerial sections: pole spacing, sag and road-crossing clearance within spec"),
-    ("Civil works", "Route markers installed at agreed intervals"),
-    ("Civil works", "Reinstatement of road reserve and surfaces complete"),
     ("Cable & splicing", "Cable labelled at every manhole, pole and termination point"),
     ("Cable & splicing", "Splice closures sealed, mounted and slack coiled (at least 20 m)"),
     ("Cable & splicing", "ODF terminations complete and port-labelled"),
