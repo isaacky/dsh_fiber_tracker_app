@@ -1,0 +1,17 @@
+services:
+  x-lan-env: &lan-env
+    DJANGO_CSRF_TRUSTED_ORIGINS: "http://${DOMAIN}"
+    CORS_ALLOWED_ORIGINS: "http://${DOMAIN}"
+    FRONTEND_URL: "http://${DOMAIN}"
+    SECURE_SSL_REDIRECT: "0"        # only if your settings.py reads these names
+    SESSION_COOKIE_SECURE: "0"
+    CSRF_COOKIE_SECURE: "0"
+
+  services:
+    api:
+      environment: *lan-env
+    scheduler:
+      environment: *lan-env
+    web:
+      environment:
+        DOMAIN: "http://${DOMAIN}"   # Caddy sees "http://192.168.1.50" and serves plain HTTP
